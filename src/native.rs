@@ -1558,7 +1558,7 @@ mod tests {
     }
 
     fn check_crop_change_without_gl(growing:bool) {
-        use windows::Win32::Graphics::Gdi::GetWindowRgnBox;
+        use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, GetWindowRgnBox};
         let _guard=NATIVE_STATE_LOCK.lock().unwrap_or_else(|e|e.into_inner());
         let saved=hit().lock().unwrap_or_else(|e|e.into_inner()).clone();
         unsafe {
@@ -1582,7 +1582,7 @@ mod tests {
             } else {
                 let smaller=eframe::egui::Rect::from_min_max(eframe::egui::pos2(100.0,12.0),eframe::egui::pos2(130.0,25.0));
                 let target=RECT{left:150,top:18,right:195,bottom:38};
-                native.crop.plan.target(compact,target,full,false,Instant::now()-Duration::from_secs(1));
+                native.crop.plan.target(plan_rect(compact),plan_rect(target),plan_rect(full),false,Instant::now()-Duration::from_secs(1));
                 native.request_crop(Some(smaller),false);
             }
             let bounds=(body.left(),body.top(),body.width(),body.height());
