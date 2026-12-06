@@ -1,6 +1,8 @@
 # 贾维斯 Jarvis
 
 [![GitHub](https://img.shields.io/badge/GitHub-Beldon1018%2Fjarvis--desktop-181717?logo=github)](https://github.com/Beldon1018/jarvis-desktop)
+[![Desktop CI](https://github.com/Beldon1018/jarvis-desktop/actions/workflows/ci.yml/badge.svg)](https://github.com/Beldon1018/jarvis-desktop/actions/workflows/ci.yml)
+[![Release](https://github.com/Beldon1018/jarvis-desktop/actions/workflows/release.yml/badge.svg)](https://github.com/Beldon1018/jarvis-desktop/actions/workflows/release.yml)
 
 一个面向 Windows / macOS 的开源桌面灵动岛与信息中枢。当前发布的是 v1 稳定基线；完全独立的 v2 重建方案见 [JARVIS-V2-REBUILD-PLAN.md](JARVIS-V2-REBUILD-PLAN.md)。
 

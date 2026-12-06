@@ -82,3 +82,14 @@ permissions:
 - Windows EXE 和 ZIP 都已生成
 - Release 附件包含三份 SHA-256 文件
 - 如果使用 Developer ID 或 Windows 代码签名，证书只通过 GitHub Secrets 注入，不提交到仓库
+
+## 已验证记录
+
+2026-12-06 的手动发布测试成功完成：
+
+- macOS Universal DMG 构建、签名检查和 DMG 校验通过
+- Windows EXE、NSIS 安装器和便携 ZIP 构建成功
+- 两类产物上传到 GitHub Release
+- 合并 SHA-256 文件下载并通过 `shasum -a 256 -c` 校验
+
+测试运行：<https://github.com/Beldon1018/jarvis-desktop/actions/runs/47669367830>
