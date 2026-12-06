@@ -53,8 +53,6 @@ ureq = { path = "vendor/ureq" }
 [dependencies]
 jarvis-core = { path = "crates/jarvis-core" }
 jarvis-platform = { path = "crates/jarvis-platform" }
-jarvis-macos = { path = "crates/jarvis-macos" }
-jarvis-windows = { path = "crates/jarvis-windows" }
 jarvis-ui = { path = "crates/jarvis-ui", default-features = false }
 jarvis-features = { path = "crates/jarvis-features" }
 ab_glyph = { version = "0.2", optional = true }
@@ -85,12 +83,14 @@ wasmi = { version = "=0.46.0", optional = true, default-features = false, featur
 
 # Linux 下 winit 至少要一个后端才能编译（只用于开发/录制，正式目标是 Windows）。
 [target.'cfg(target_os = "macos")'.dependencies]
+jarvis-macos = { path = "crates/jarvis-macos" }
 sysinfo = "=0.38.4"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts", "x11"] }
 
 [target.'cfg(windows)'.dependencies]
+jarvis-windows = { path = "crates/jarvis-windows" }
 bytemuck = { version = "1", features = ["derive"], optional = true }
 pollster = { version = "0.4", optional = true }
 zip = { version = "9.7", default-features = false, features = ["deflate-flate2"] }
