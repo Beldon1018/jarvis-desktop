@@ -239,3 +239,5 @@ tls = [
     "dep:rustls",
     "dep:rustls-pki-types",
 ]
+
+[workspace]

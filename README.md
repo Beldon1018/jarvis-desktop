@@ -41,6 +41,10 @@ cargo run --bin jarvis
 
 首次使用汽水音乐等播放器时，贾维斯只会在岛上提示一次：前往「系统设置 → 隐私与安全性 → 辅助功能」手动添加并允许贾维斯，然后重启。不会从媒体子进程反复触发系统弹窗。贾维斯不会把音乐信息上传到服务器。
 
+## 发布
+
+GitHub Actions 会在版本标签 `v*` 推送后自动构建 macOS DMG、Windows 安装器和便携 ZIP，并上传到对应 Release。详细流程见 [docs/GITHUB-RELEASE.md](docs/GITHUB-RELEASE.md)。
+
 ## 架构
 
 当前正在从单 crate 迁移到 `jarvis-core`、平台协议、平台适配器、UI 和功能模块分层。目标依赖方向和迁移规则见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，逐项进度见 [JARVIS-ZERO-BASE-REFACTOR.md](JARVIS-ZERO-BASE-REFACTOR.md)。
