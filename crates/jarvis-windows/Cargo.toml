@@ -1,0 +1,40 @@
+[package]
+name = "jarvis-windows"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "贾维斯 Windows 平台适配器"
+
+[features]
+sdk-material = []
+
+[dependencies]
+jarvis-platform = { path = "../jarvis-platform" }
+jarvis-core = { path = "../jarvis-core" }
+jarvis-ui = { path = "../jarvis-ui", default-features = false }
+eframe = { version = "0.31", default-features = false, features = ["wgpu", "glow"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_Graphics_Dwm",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Power",
+  "Win32_System_ProcessStatus",
+  "Win32_System_Threading",
+  "Win32_System_Registry",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+  "Win32_UI_Shell_Common",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_System_WinRT",
+  "Win32_System_WinRT_Composition",
+  "UI_Composition",
+  "UI_Composition_Desktop",
+  "Foundation",
+  "Foundation_Numerics",
+  "System",
+] }
+windows-sys = { version = "0.61", features = ["Win32_Devices_Display", "Win32_Foundation"] }

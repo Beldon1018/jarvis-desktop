@@ -1,0 +1,8 @@
+[package]
+name = "jarvis-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "贾维斯平台无关核心：交互状态机、领域规则与可测试决策"
+
+[dependencies]

@@ -1,0 +1,23 @@
+name: 功能建议
+description: 提出贾维斯的新功能或改进
+title: "[建议] "
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 使用场景
+      description: 你在什么情况下需要它？现在哪里不方便？
+    validations:
+      required: true
+  - type: textarea
+    id: expectation
+    attributes:
+      label: 希望的效果
+      description: 希望贾维斯怎么做？有参考图更好。
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: 补充信息
+      description: 已调研的接口、数据位置或参考实现，可选。
