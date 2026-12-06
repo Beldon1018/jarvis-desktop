@@ -4,6 +4,13 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+VERSION="$(awk -F '"' '/^version = / {print $2; exit}' Cargo.toml)"
+if [[ -z "$VERSION" ]]; then
+  echo "cannot read package version from Cargo.toml" >&2
+  exit 1
+fi
+
+echo "Building Jarvis $VERSION"
 cargo build --release --target x86_64-apple-darwin --bin jarvis
 cargo build --release --target aarch64-apple-darwin --bin jarvis
 
@@ -32,7 +39,7 @@ done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/Jarvis.icns"
 rm -rf "$ICONSET"
 
-cat > "$APP/Contents/Info.plist" <<'PLIST'
+cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -45,8 +52,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleName</key><string>贾维斯</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>${VERSION}</string>
+  <key>CFBundleVersion</key><string>${VERSION}</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSAppleEventsUsageDescription</key><string>贾维斯需要读取并控制 Apple Music、Spotify 等播放器。</string>

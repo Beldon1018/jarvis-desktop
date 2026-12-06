@@ -4,7 +4,12 @@
 
 ## 自动触发
 
-1. 修改 `Cargo.toml` 中的包版本，例如从 `0.1.0` 改为 `0.1.1`
+1. 用版本脚本同时更新 `Cargo.toml` 和 Windows 资源版本：
+
+```bash
+python3 scripts/bump-version.py 0.1.1
+```
+
 2. 提交并推送代码
 3. 创建与版本一致的标签并推送：
 

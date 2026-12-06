@@ -113,7 +113,10 @@ impl App {
                 let (hover,press)=c.hover_t(&button);
                 c.fill(121.0,62.0,124.0,20.0,7.0,paint::mix(theme::BTN,theme::BTN_HOVER,hover));
                 c.text(183.0,76.0,crate::tr!("打开辅助功能设置", "Open Accessibility"),9.5,W::Semibold,theme::WHITE,H::Center);
-                if button.clicked(){cmds.push(Cmd::OpenAccessibilitySettings);}
+                if button.clicked() {
+                    #[cfg(target_os = "macos")]
+                    cmds.push(Cmd::OpenAccessibilitySettings);
+                }
                 let _=press;
             } else {
                 c.text(121.0,47.0,crate::tr!("暂无音乐", "No music playing"),14.0,W::Bold,theme::WHITE,H::Left);

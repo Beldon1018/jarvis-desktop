@@ -54,6 +54,20 @@ jobs:
             echo "::error::tag ${RELEASE_TAG} does not match Cargo.toml version ${expected}"
             exit 1
           fi
+          rc_version="$(python3 - <<'PY'
+          from pathlib import Path
+          import re
+          text = Path('app.rc').read_text()
+          match = re.search(r'(?m)^ FILEVERSION (\d+),(\d+),(\d+),0$', text)
+          if not match:
+              raise SystemExit('cannot read FILEVERSION from app.rc')
+          print('.'.join(match.groups()))
+          PY
+          )"
+          if [[ "${rc_version}" != "${version}" ]]; then
+            echo "::error::Cargo.toml version ${version} does not match app.rc ${rc_version}; run scripts/bump-version.py"
+            exit 1
+          fi
           echo "Building ${RELEASE_TAG} from ${GITHUB_SHA}"
 
   macos:
