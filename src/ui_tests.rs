@@ -1484,6 +1484,8 @@ struct H {
     cmds:Vec<crate::app::Cmd>,
     region:Rect,
     hit:Rect,
+    click_hit:Rect,
+    click_hit_radius:f32,
     top_bar_notice:Option<Rect>,
     animating:bool,
     interactive_transition:bool,
@@ -1516,7 +1518,7 @@ impl H {
         std::env::set_var("JARVIS_DATA_DIR", &dir);
         let ctx = egui::Context::default();
         let app = App::new(&ctx, Options { fetch_lyrics: false, pet_idle: 1e9 });
-        Self { ctx, app, t: 0.0, cursor: None,cmds:vec![],region:Rect::NOTHING,hit:Rect::NOTHING,top_bar_notice:None,animating:false,interactive_transition:false,shapes:Vec::new(), bt:Vec::new(),receivers:Vec::new(),media:Default::default(),power:(None,false),network:None,system_idle:None,screen_locked:false,fullscreen:false,browser_at_top:None,file_drop_zone:None,hovered_files:vec![],dropped_files:vec![] }
+        Self { ctx, app, t: 0.0, cursor: None,cmds:vec![],region:Rect::NOTHING,hit:Rect::NOTHING,click_hit:Rect::NOTHING,click_hit_radius:0.0,top_bar_notice:None,animating:false,interactive_transition:false,shapes:Vec::new(), bt:Vec::new(),receivers:Vec::new(),media:Default::default(),power:(None,false),network:None,system_idle:None,screen_locked:false,fullscreen:false,browser_at_top:None,file_drop_zone:None,hovered_files:vec![],dropped_files:vec![] }
     }
     fn frame(&mut self, events: Vec<egui::Event>) {
         self.frame_at_refresh(events, 60.0);
@@ -1556,6 +1558,8 @@ impl H {
         let cmds=&mut self.cmds;
         let region=&mut self.region;
         let hit=&mut self.hit;
+        let click_hit=&mut self.click_hit;
+        let click_hit_radius=&mut self.click_hit_radius;
         let top_bar_notice=&mut self.top_bar_notice;
         let animating=&mut self.animating;
         let interactive_transition=&mut self.interactive_transition;
@@ -1565,7 +1569,7 @@ impl H {
         let output = self.ctx.run(raw, |ctx| {
             egui::CentralPanel::default().frame(egui::Frame::new()).show(ctx, |ui| {
                 let win = Rect::from_min_size(ui.max_rect().min,Vec2::new(WIN_W,WIN_H));
-                let frame=app.frame(ui, win, &env);*region=frame.region;*hit=frame.hit;*top_bar_notice=frame.top_bar_notice;*animating=frame.animating;*interactive_transition=frame.interactive_transition;*file_drop_zone=frame.file_drop_zone;cmds.extend(frame.cmds);
+                let frame=app.frame(ui, win, &env);*region=frame.region;*hit=frame.hit;*click_hit=frame.click_hit;*click_hit_radius=frame.click_hit_radius;*top_bar_notice=frame.top_bar_notice;*animating=frame.animating;*interactive_transition=frame.interactive_transition;*file_drop_zone=frame.file_drop_zone;cmds.extend(frame.cmds);
                 repaint_after=frame.repaint_after;
             });
         });
@@ -9932,6 +9936,19 @@ fn minimal_side_pill_returns_to_line_while_wechat_is_unread(){
         for _ in 0..90 {side_frame_with(&mut h,edge);}
         assert!(h.app.open && side_frame_with(&mut h,edge).notice_hit.is_some());
     }
+}
+
+#[test]
+fn collapsed_hit_area_matches_the_visible_rounded_body(){
+    let _g=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());
+    let mut h=H::new();
+    for _ in 0..90 {h.frame(vec![]);}
+    assert_eq!(h.click_hit.height(),crate::app::BAR_H,"点击区不能向下方透明区域外扩");
+    assert!(h.click_hit_radius>0.0,"收起岛应使用圆角点击命中");
+    let corner=Pos2::new(h.click_hit.left()+0.5,h.click_hit.bottom()-0.5);
+    assert!(!crate::shape::rounded_rect_contains(h.click_hit,h.click_hit_radius,corner),"圆角外透明像素不能接收点击");
+    assert!(crate::shape::rounded_rect_contains(h.click_hit,h.click_hit_radius,h.click_hit.center()));
+    assert!(!h.click_hit.contains(Pos2::new(h.click_hit.center().x,h.click_hit.bottom()+0.5)));
 }
 
 #[test]

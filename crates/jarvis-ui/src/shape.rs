@@ -6,6 +6,34 @@
 use eframe::egui::{self, Color32, Pos2, Rect, Vec2};
 use jarvis_core::navigation::Dock;
 
+/// 点是否落在圆角矩形内部。用于让透明圆角真正点击穿透。
+pub fn rounded_rect_contains(rect: Rect, radius: f32, point: Pos2) -> bool {
+    if !rect.contains(point) {
+        return false;
+    }
+    let radius = radius.max(0.0).min(rect.width().min(rect.height()) * 0.5);
+    if radius <= 0.0 {
+        return true;
+    }
+    let (left, right) = (rect.left() + radius, rect.right() - radius);
+    let (top, bottom) = (rect.top() + radius, rect.bottom() - radius);
+    let cx = if point.x < left {
+        left
+    } else if point.x > right {
+        right
+    } else {
+        return true;
+    };
+    let cy = if point.y < top {
+        top
+    } else if point.y > bottom {
+        bottom
+    } else {
+        return true;
+    };
+    (point.x - cx) * (point.x - cx) + (point.y - cy) * (point.y - cy) <= radius * radius
+}
+
 /// 左右停靠时，轮廓先在「贴顶」坐标系里生成：x 沿屏幕边缘（= 屏幕 y），
 /// y 是离开边缘的距离（0 = 贴边）；再映射回屏幕。顶部停靠为恒等映射。
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -489,6 +517,16 @@ fn shadow_mapped(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rounded_hit_rejects_transparent_corners_and_below_edge() {
+        let rect = Rect::from_min_size(Pos2::new(10.0, 20.0), Vec2::new(180.0, 30.0));
+        assert!(rounded_rect_contains(rect, 15.0, Pos2::new(100.0, 35.0)));
+        assert!(rounded_rect_contains(rect, 15.0, Pos2::new(10.0, 35.0)));
+        assert!(!rounded_rect_contains(rect, 15.0, Pos2::new(10.5, 20.5)));
+        assert!(!rounded_rect_contains(rect, 15.0, Pos2::new(100.0, 50.1)));
+        assert!(rounded_rect_contains(rect, 0.0, Pos2::new(10.0, 20.0)));
+    }
 
     fn inside(points: &[Pos2], p: Pos2) -> bool {
         let mut inside = false;

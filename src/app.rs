@@ -282,6 +282,10 @@ pub struct FrameOut {
     pub resident_clip: Option<Vec<GlassShape>>,
     /// 鼠标命中区（相对 `win` 左上角），区域外点击穿透到下层窗口。
     pub hit: Rect,
+    /// 实际可接收点击的岛体轮廓；悬停区可以比它略大。
+    pub click_hit: Rect,
+    /// 主点击命中区的圆角半径；0 表示使用矩形命中。
+    pub click_hit_radius: f32,
     /// 切到较矮页面时，原页边缘临时保留的续滚范围，不参与绘制或点击命中。
     pub page_scroll_area: Option<Rect>,
     /// 光标停在原触发区的岛外部分时，由原生监视线程检测移动。
@@ -3089,6 +3093,8 @@ impl App {
             material_layer,
             resident_clip,
             hit: rel(next_hit),
+            click_hit: rel(self.click_hit_rect(cx,top,self.progress(),next_hit)),
+            click_hit_radius:self.click_hit_radius(self.click_hit_rect(cx,top,self.progress(),next_hit),self.progress()),
             page_scroll_area:self.page_scroll_area.or(canvas_scroll).map(rel),
             watch_outside_hover:opening_area_hovered && !inside,
             click_through: minimal_strip && !self.open && self.position_drag.is_none(),
@@ -3146,6 +3152,36 @@ impl App {
             let (bw,bh)=self.base_size();
             let (hit_w,hit_h)=(self.w.pos.min(bw),bh+4.0);
             Rect::from_min_size(Pos2::new(cx-hit_w/2.0,top),Vec2::new(hit_w,hit_h))
+        }
+    }
+
+    fn click_hit_rect(&self, cx: f32, top: f32, p: f32, fallback: Rect) -> Rect {
+        if self.side()
+            || self.effective_minimal() && !self.open
+            || self.notice.is_some() && !self.compact_notices() && !self.open
+            || self.settings.island_shape == model::IslandShape::Pill
+        {
+            fallback
+        } else if p > 0.04 || self.open {
+            Rect::from_min_size(Pos2::new(cx - PW / 2.0, top), Vec2::new(PW, self.expanded_height()))
+        } else {
+            let (bw,bh)=self.base_size();
+            let width=self.w.pos.min(bw);
+            Rect::from_min_size(Pos2::new(cx-width/2.0,top),Vec2::new(width,bh))
+        }
+    }
+
+    fn click_hit_radius(&self, hit: Rect, p: f32) -> f32 {
+        if self.side()
+            || self.effective_minimal() && !self.open
+            || self.notice.is_some() && !self.compact_notices() && !self.open
+            || self.settings.island_shape == model::IslandShape::Pill
+        {
+            0.0
+        } else if p > 0.04 || self.open {
+            26.0_f32.min(hit.height() * 0.5)
+        } else {
+            12.5_f32.min(hit.height() * 0.5)
         }
     }
 

@@ -1140,15 +1140,26 @@ impl eframe::App for Shell {
             }
             let origin=Pos2::new(self.win_x,self.win_y);
             let cursor=desktop_cursor().map(|(x,y)|Pos2::new(x as f32,y as f32)-origin.to_vec2());
-            let mut interactive=out.hit;
+            let mut interactive_bounds=out.hit;
             for rect in [out.notice_hit,out.file_drop_zone,out.page_scroll_area].into_iter().flatten() {
-                interactive=interactive.union(rect);
+                interactive_bounds=interactive_bounds.union(rect);
             }
-            let ignore=cursor.is_none_or(|p|!interactive.expand(1.0).contains(p));
+            let mut interactive=!out.click_through && cursor.is_some_and(|p| {
+                if out.click_hit_radius>0.0 {
+                    jarvis::shape::rounded_rect_contains(out.click_hit,out.click_hit_radius,p)
+                } else {
+                    out.click_hit.contains(p)
+                }
+            });
+            interactive|=cursor.is_some_and(|p| {
+                [out.notice_hit,out.file_drop_zone,out.page_scroll_area]
+                    .into_iter().flatten().any(|rect|rect.contains(p))
+            });
+            let ignore=cursor.is_none_or(|_|!interactive);
             if let Some(window)=&mut self.mac_window {
                 window.set_ignores_mouse_events(ignore);
                 if window.ignores_mouse_events() {
-                    let near=cursor.is_some_and(|p|interactive.expand(80.0).contains(p));
+                    let near=cursor.is_some_and(|p|interactive_bounds.expand(80.0).contains(p));
                     out.repaint_after=out.repaint_after.min(Duration::from_millis(if near {16}else{50}));
                 }
             }
@@ -1268,8 +1279,17 @@ impl eframe::App for Shell {
             let r = |r: egui::Rect| (r.left(), r.top(), r.width(), r.height());
             // 保留主窗口的事件循环，避免全屏隐藏后设置窗口无法关闭或重新打开。
             let region=if self.hidden {(0.0,0.0,0.0,0.0)} else {r(out.region)};
-            let hit=if self.hidden || out.click_through && out.notice_hit.is_none() {(0.0,0.0,0.0,0.0)} else {r(out.hit)};
+            let hit=if self.hidden || out.click_through && out.notice_hit.is_none() {(0.0,0.0,0.0,0.0)} else {r(out.click_hit)};
             let ppp=ctx.pixels_per_point();
+            #[cfg(windows)]
+            {
+                let radius=if self.hidden || out.click_through && out.notice_hit.is_none() {
+                    0.0
+                } else {
+                    out.click_hit_radius
+                };
+                jarvis_windows::hit_map::set_round_hit_radius(radius);
+            }
             let glass=if self.hidden {None}else{out.glass.as_deref()};
             #[cfg(all(windows, feature = "sdk-material"))]
             let glass=glass.filter(|_| self.material.is_none());

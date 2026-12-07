@@ -457,6 +457,7 @@ impl Window {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Option<Self> {
         let RawWindowHandle::Win32(handle) = cc.window_handle().ok()?.as_raw() else { return None };
         let hwnd = HWND(handle.hwnd.get() as *mut _);
+        jarvis_windows::hit_map::clear_round_hit();
         #[cfg(feature = "sdk-material")]
         let direct_composition=eframe::egui_wgpu::winit::direct_composition_active(handle.hwnd.get());
         #[cfg(not(feature = "sdk-material"))]
@@ -942,7 +943,19 @@ impl Window {
             px(hit_rect.0 + hit_rect.2),
             px(hit_rect.1 + hit_rect.3),
         );
-        let mut hits=vec![local(h)];
+        let round_radius=jarvis_windows::hit_map::current_round_hit_radius();
+        if round_radius>0.0 {
+            let h=local(h);
+            jarvis_windows::hit_map::set_round_hit(Some(jarvis_windows::hit_map::RoundedHit{
+                left:h.0,top:h.1,right:h.2,bottom:h.3,radius:px(round_radius),
+            }));
+        } else {
+            jarvis_windows::hit_map::set_round_hit(None);
+        }
+        let mut hits=Vec::new();
+        if round_radius<=0.0 {
+            hits.push(local(h));
+        }
         // 仍有画面但没有点击目标时，让系统直接把输入分派给下层进程。
         let passive=r.2>r.0 && r.3>r.1 && h.2==h.0 && notice_hit.is_none() && !capture;
         if let Some((x,y,w,h))=notice_hit {hits.push(local((px(x),px(y),px(x+w),px(y+h))));}
