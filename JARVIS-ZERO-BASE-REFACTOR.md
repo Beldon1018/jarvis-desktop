@@ -139,4 +139,5 @@
 - 2026-12-07：平台能力与设置窗口定向测试通过；`cargo check --bin jarvis` 通过
 - 2026-12-07：根库 `cargo test --lib` 通过，`1236 passed, 0 failed, 89 ignored`
 - 2026-12-07：消息提醒统一协议完成；`jarvis-macos` 通知测试通过，根库 `1243 passed, 0 failed, 89 ignored`
+- 2026-12-08：修复 macOS 开启微信通知后启动崩溃；AX 探测移出 UI 主线程，只读取有限顶层属性，使用真实配置隔离数据目录连续运行 20 秒无崩溃
 - 2026-12-07：隔离数据目录启动 `jarvis --settings` 运行 10 秒，Metal 后端初始化正常且无错误输出
