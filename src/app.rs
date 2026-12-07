@@ -2706,7 +2706,7 @@ impl App {
         let body=notice_shape.map_or(body,|notice|body.union(notice));
         let minimal_strip = self.effective_minimal() && !self.island_lyrics_active() && self.notice.is_none() && self.notification_bell().is_none();
         let minimal_pill = minimal_strip && pc < 0.02;
-        // 刘海和外层岛体统一为完整圆角矩形，不再向左右伸出肩部。
+        // 左右肩角平齐：顶部左右两角为直角，侧边垂直贴屏到底，只保留底部圆角。
         let flare = 0.0;
         let k = (w / PW).clamp(0.3, 1.1);
         let thickness = if side { crate::side_dock::SIDE_BAR_W } else { BAR_H };

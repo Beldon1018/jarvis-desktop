@@ -1,4 +1,5 @@
-//! 刘海面板轮廓：顶部向外翻的「肩」+ 竖直侧边 + 底部大圆角。
+//! 岛体轮廓：顶部左右两角为直角、侧边垂直贴屏 —— 只保留底部大圆角。
+//! （动画中间帧仍保留旧的外翻肩过渡形态。）
 //!
 //! 轮廓左右对称、自上而下单调，所以按行切成梯形条填充（可处理凹肩），
 //! 再沿外轮廓补一圈 1 物理像素的羽化带做抗锯齿——边缘不再有锯齿台阶。
@@ -175,22 +176,15 @@ pub fn sections(rect: Rect, flare: f32, flare_h: f32, radius: f32) -> Vec<(f32, 
         .min(rect.height() * 0.5)
         .min(rect.width() * 0.5)
         .max(0.0);
-    let fh = flare_h.min(rect.height() * 0.5).max(0.5);
+    let fh = flare_h.min(rect.height() - 0.5).max(0.5);
     let mut rows = Vec::with_capacity(48);
-    // 不保留外翻肩部时使用标准圆角矩形：顶部和底部四角都收圆，
-    // 不再向左右突出任何“耳朵”。
-    if flare <= 0.01 {
-        const N_TOP: usize = 18;
-        for i in 0..=N_TOP {
-            let a = i as f32 / N_TOP as f32 * std::f32::consts::FRAC_PI_2;
-            let inset = r * (1.0 - a.sin());
-            rows.push((y0 + r * (1.0 - a.cos()), x0 + inset, x1 - inset));
-        }
-        if y1 - r > y0 + r {
-            rows.push((y1 - r, x0, x1));
-        }
+    // 左右肩角平齐：顶部左右两角是直角，侧边从屏幕最上沿一路垂直到底，
+    // 只保留底部圆角，看起来就是从屏幕边缘平直挂下来的整块。
+    // 不保留外翻肩部、或肩线覆盖整个高度时，都退化为这种方肩轮廓。
+    if flare <= 0.01 || fh >= rect.height() - 1.0 {
+        rows.push((y0, x0, x1));
         const N_CORNER: usize = 20;
-        for i in 1..=N_CORNER {
+        for i in 0..=N_CORNER {
             let a = i as f32 / N_CORNER as f32 * std::f32::consts::FRAC_PI_2;
             rows.push((
                 y1 - r + r * a.sin(),
@@ -200,19 +194,22 @@ pub fn sections(rect: Rect, flare: f32, flare_h: f32, radius: f32) -> Vec<(f32, 
         }
         return rows;
     }
+    // 外翻肩（旧形态，仅在动画中间帧 flare 介于 0 和整高之间时出现）。
+    let round_top = y1 - r <= y0 + fh + 0.01 && r * 2.0 <= rect.width();
+    let seam_continuous = round_top || (y1 - r <= y0 + fh + 2.0);
     const N_FLARE: usize = 14;
     for i in 0..=N_FLARE {
         let t = i as f32 / N_FLARE as f32;
-        // 余弦肩线在顶边和侧边处的切线都接近水平/竖直，避免原来直接俯冲形成
-        // 两个尖尖的“耳朵”。两端斜率归零后，刘海角看起来是连续的弧面。
         let wing = flare * 0.5 * (1.0 + (std::f32::consts::PI * t).cos());
         rows.push((y0 + fh * t, x0 - wing, x1 + wing));
     }
     if y1 - r > y0 + fh {
         rows.push((y1 - r, x0, x1));
     }
+    if seam_continuous { rows.pop(); }
     const N_CORNER: usize = 20;
-    for i in 1..=N_CORNER {
+    let corner_rows = if round_top { N_CORNER } else { 0 };
+    for i in 0..=corner_rows {
         let a = i as f32 / N_CORNER as f32 * std::f32::consts::FRAC_PI_2;
         rows.push((
             y1 - r + r * a.sin(),
@@ -244,10 +241,34 @@ fn edge_normal(pts: &[Pos2], i: usize) -> Vec2 {
     if i == pts.len() - 1 {
         return normal(pts[i - 1], pts[i]);
     }
-    let prev = normal(pts[i - 1], pts[i]);
-    let next = normal(pts[i], pts[i + 1]);
-    // 相邻单位法线的交点补偿，保持两段的垂直羽化宽度一致。
-    (prev + next) / (1.0 + prev.dot(next))
+    // 肩线收敛到底边的切点处，两侧采样可能出尖；此时沿轮廓向两侧找最近的
+    // 两段有效采样，避免出现零长度向量。
+    let extends = |step: isize| {
+        let mut p = pts[i];
+        let mut j = i as isize + step;
+        while j >= 0 && (j as usize) < pts.len() {
+            let n = pts[j as usize];
+            if (n - p).length() > 0.01 {
+                p = n;
+            }
+            j += step;
+        }
+        normal(pts[i], p)
+    };
+    let a = pts[i - 1];
+    let c = pts[i + 1];
+    if (pts[i] - a).length() > 0.01 && (c - pts[i]).length() > 0.01 {
+        let prev = normal(a, pts[i]);
+        let next = normal(pts[i], c);
+        // 相邻单位法线的交点补偿，保持两段的垂直羽化宽度一致。
+        return (prev + next) / (1.0 + prev.dot(next));
+    }
+    let sum = extends(-1) + extends(1);
+    if sum.length() > 0.01 { return sum.normalized(); }
+    // 极小折角：中间方向几乎与两侧平行，直接取两侧法线的平均方向。
+    let prev = normal(a, pts[i]);
+    let next = normal(pts[i], c);
+    if (prev + next).length() > 0.01 { (prev + next).normalized() } else { prev }
 }
 
 /// 抗锯齿填充。`feather` 是羽化宽度（逻辑点，通常 = 1 / ppp）。
@@ -583,23 +604,43 @@ mod tests {
     }
 
     #[test]
-    fn zero_flare_is_a_plain_rounded_rectangle() {
+    fn zero_flare_is_a_square_shoulder_with_rounded_bottom() {
         let rect = Rect::from_min_size(Pos2::new(110.0, 20.0), Vec2::new(419.0, 140.0));
         let pts = outline(rect, 0.0, 16.0, 33.0);
-        assert!(pts
-            .iter()
-            .all(|p| p.x >= rect.left() - 0.01 && p.x <= rect.right() + 0.01));
-        assert!(pts
-            .iter()
-            .any(|p| (p.y - rect.top()).abs() < 0.01 && p.x > rect.left() + 30.0));
-        assert!(
-            !inside(&pts, Pos2::new(rect.left() + 1.0, rect.top() + 1.0)),
-            "左上角应被圆弧切掉"
-        );
-        assert!(
-            inside(&pts, Pos2::new(rect.center().x, rect.top() + 1.0)),
-            "顶部中间应实心"
-        );
+        // 顶部左右是直角：四角都贴着外接矩形，不进入内部
+        assert!(inside(&pts, Pos2::new(rect.left() + 1.0, rect.top() + 1.0)), "左上角应是直角");
+        assert!(inside(&pts, Pos2::new(rect.right() - 1.0, rect.top() + 1.0)), "右上角应是直角");
+        assert!(inside(&pts, Pos2::new(rect.center().x, rect.top() + 1.0)));
+        // 侧边垂直：肩线以下到圆角起点之前，左右边界都固定在外接矩形上
+        let rows = sections(rect, 0.0, 16.0, 33.0);
+        for (y, l, r) in rows {
+            if y > rect.top() + 1.0 && y < rect.bottom() - 33.0 - 0.5 {
+                assert!((l - rect.left()).abs() < 0.01 && (r - rect.right()).abs() < 0.01, "y={y} 侧边应垂直");
+            }
+        }
+        // 底部保留圆角
+        assert!(!inside(&pts, Pos2::new(rect.left() + 1.0, rect.bottom() - 1.0)), "左下角应被圆弧切掉");
+    }
+
+    #[test]
+    fn full_height_shoulder_is_a_square_top_block() {
+        // 肩线高度覆盖整块岛体时（应用主路径），顶部是直角，侧边全程垂直，只在底部收圆。
+        let rect = Rect::from_min_size(Pos2::new(110.0, 0.0), Vec2::new(419.0, 140.0));
+        let pts = outline(rect, 17.6, 140.0, 33.0);
+        let b = Rect::from_points(&pts);
+        assert!((b.left() - rect.left()).abs() < 0.01, "{b:?}");
+        assert!((b.right() - rect.right()).abs() < 0.01, "{b:?}");
+        for y in [1.0, 20.0, 70.0, 100.0, 105.0] {
+            assert!(inside(&pts, Pos2::new(rect.left() + 0.2, y)), "y={y} 左侧应垂直");
+            assert!(inside(&pts, Pos2::new(rect.right() - 0.2, y)), "y={y} 右侧应垂直");
+        }
+        assert!(inside(&pts, Pos2::new(rect.left() + 1.0, 1.0)), "左上角应为直角");
+        // 底角保留圆角
+        assert!(!inside(&pts, Pos2::new(rect.left() + 2.0, rect.bottom() - 2.0)));
+        // 对称
+        let l = pts.iter().map(|p| p.x).fold(f32::INFINITY, f32::min);
+        let r = pts.iter().map(|p| p.x).fold(f32::NEG_INFINITY, f32::max);
+        assert!(((l + r) - (rect.left() + rect.right())).abs() < 0.01);
     }
 
     #[test]
@@ -607,8 +648,8 @@ mod tests {
         let rect = Rect::from_min_size(Pos2::new(110.0, 0.0), Vec2::new(419.0, 140.0));
         let pts = outline(rect, 17.6, 16.0, 33.0);
         assert!(pts.iter().any(|p| p.x < rect.left() - 17.0));
-        assert!(inside(&pts, Pos2::new(rect.left() + 0.2, 70.0)));
-        assert!(!inside(&pts, Pos2::new(rect.left() - 0.5, 70.0)));
+        assert!(inside(&pts, Pos2::new(rect.left() + 0.2, 100.0)));
+        assert!(!inside(&pts, Pos2::new(rect.left() - 0.5, 100.0)));
         // 底部圆角外侧是空的
         assert!(!inside(
             &pts,
@@ -629,12 +670,13 @@ mod dock_tests {
             (b.left() - 0.0).abs() < 0.01 && (b.right() - 419.0).abs() < 0.01,
             "{b:?}"
         );
+        // 肩角平齐：肩线沿屏幕边缘一直延伸到岛体底边，不再上下外翻
         assert!(
-            b.top() < 100.0 - 17.0 && b.bottom() > 240.0 + 17.0,
-            "肩部沿屏幕边缘上下展开：{b:?}"
+            (b.top() - 100.0).abs() < 0.01 && (b.bottom() - 240.0).abs() < 0.01,
+            "肩角应与岛体齐平：{b:?}"
         );
-        // 肩部只在贴边处
-        assert!(left.iter().filter(|p| p.y < 99.0).all(|p| p.x < 16.5));
+        // 侧边整条都贴住屏幕边缘
+        assert!(left.iter().filter(|p| p.y < 239.0).all(|p| p.x < 0.5));
         let right_rect = Rect::from_min_size(Pos2::new(81.0, 100.0), Vec2::new(419.0, 140.0));
         let right = outline_docked(right_rect, Dock::Right, 17.6, 16.0, 33.0);
         let b = Rect::from_points(&right);

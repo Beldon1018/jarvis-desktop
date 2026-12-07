@@ -541,12 +541,16 @@ mod tests {
                 size: u32,
             ) -> u32;
         }
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetCurrentProcess() -> *mut core::ffi::c_void;
+        }
         let fonts = super::shared_fonts();
         let font = &fonts.font_data["cjk0"];
         let mut name = [0u16; 1024];
         let count = unsafe {
             K32GetMappedFileNameW(
-                windows::Win32::System::Threading::GetCurrentProcess().0,
+                GetCurrentProcess(),
                 font.font.as_ptr().cast(),
                 name.as_mut_ptr(),
                 name.len() as u32,
