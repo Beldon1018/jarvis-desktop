@@ -54,6 +54,8 @@ pub(crate) struct Alert {
     pub bluetooth: Option<(crate::bt::DeviceKind, bool)>,
     pub meeting: Option<(crate::mail::Meeting, String)>,
     pub unread: Option<crate::app::Unread>,
+    /// 统一提醒协议为点击动作保留的已验证目标；普通提醒没有这个字段。
+    pub(crate) notification: Option<crate::notification_hub::AcceptedNotification>,
 }
 impl Alert {
     pub(crate) fn health(&self)->Option<HealthReminder> {
@@ -449,6 +451,7 @@ impl App {
             bluetooth: None,
             meeting: None,
             unread: None,
+            notification: None,
         };
         self.enqueue_alert(a, system);
     }
@@ -457,6 +460,7 @@ impl App {
             source: AlertSource::Internal,
             title: "会议提醒".into(), body: format!("{} · {} · {}", meeting.title, meeting.at, source),
             page, at: self.t, duration: 12.0, bluetooth: None, meeting: Some((meeting, source)), unread: None,
+            notification: None,
         }, true);
     }
     pub(crate) fn new_mail_alert(&mut self, body: String) {
@@ -467,6 +471,7 @@ impl App {
         self.enqueue_alert(Alert {
             source: AlertSource::MailCode(account,uid), title: "新邮件".into(), body,
             page: crate::app::MAIL_PAGE, at: self.t, duration: 8.0, bluetooth: None, meeting: None, unread: None,
+            notification: None,
         }, false);
     }
     pub(crate) fn bluetooth_alert(&mut self, device: &crate::bt::Device, connected: bool) {
@@ -483,6 +488,7 @@ impl App {
             bluetooth: Some((device.kind, connected)),
             meeting: None,
             unread: None,
+            notification: None,
         };
         self.enqueue_alert(a, false);
     }
@@ -622,7 +628,7 @@ impl App {
         self.mark_messenger(client,unread.pid,unread.window);
         if pending{return;}
         self.notification_bell_at=self.t;self.notification_bell_until=self.t+4.5;
-        self.enqueue_alert(Alert{source:AlertSource::Messenger(client),title:client.name().into(),body:format!("有新消息 · 请到{}查看",client.name()),page:usize::MAX,at:self.t,duration:4.5,bluetooth:None,meeting:None,unread:Some(unread)},false);
+        self.enqueue_alert(Alert{source:AlertSource::Messenger(client),title:client.name().into(),body:format!("有新消息 · 请到{}查看",client.name()),page:usize::MAX,at:self.t,duration:4.5,bluetooth:None,meeting:None,unread:Some(unread),notification:None},false);
     }
     pub fn set_messenger_status(&mut self,client:crate::app::Messenger,status:String){self.messenger_statuses.insert(client,status);}
     pub fn messenger_status(&self,client:crate::app::Messenger)->&str{self.messenger_statuses.get(&client).map(String::as_str).unwrap_or("")}
@@ -660,7 +666,7 @@ impl App {
         self.notification_bell_until=self.t+4.5;
         let source=if mac_probe{AlertSource::External(accepted.app_id.clone())}else{client.map_or(AlertSource::External(accepted.app_id.clone()),AlertSource::Messenger)};
         let alert_at=self.t;
-        self.notification_hub.remember(accepted.clone());
+        let notification=Some(accepted.clone());
         self.enqueue_alert(Alert{
             source,
             title:accepted.title,
@@ -671,6 +677,7 @@ impl App {
             bluetooth:None,
             meeting:None,
             unread,
+            notification,
         },false);
     }
     pub fn receive_notification(&mut self, app:String, id:String, body:String){
@@ -696,13 +703,13 @@ impl App {
             if let Some(code)=crate::otp::extract("",&text,&[]) {text=crate::mail_privacy::mask(&text,&code.text);}
             text
         }else{crate::tr!("收到新通知 · 内容已隐藏", "New notification · Preview hidden").into()};
-        self.enqueue_alert(Alert{source:AlertSource::External(id),title,body,page:usize::MAX,at:self.t,duration:4.5,bluetooth:None,meeting:None,unread},false);
+        self.enqueue_alert(Alert{source:AlertSource::External(id),title,body,page:usize::MAX,at:self.t,duration:4.5,bluetooth:None,meeting:None,unread,notification:None},false);
     }
     pub fn reveal_messenger_notice(&mut self,unread:crate::app::Unread){
         if !unread.source.adapter().dismiss_unread || !self.pending_messengers.contains(&unread){return;}
         let body=if unread.pid==0{crate::tr!("消息账号暂无法确认", "Couldn't identify the account")}else{crate::tr!("暂时无法打开对应窗口", "Couldn't open the window")};
         let source=if unread.source.adapter().capture==crate::messenger::Capture::Taskbar{AlertSource::Messenger(unread.source)}else{AlertSource::External(unread.source.adapter().notification_id.into())};
-        self.notice=Some(Alert{source,title:unread.source.name().into(),body:body.into(),page:usize::MAX,at:self.t,duration:4.5,bluetooth:None,meeting:None,unread:Some(unread)});
+        self.notice=Some(Alert{source,title:unread.source.name().into(),body:body.into(),page:usize::MAX,at:self.t,duration:4.5,bluetooth:None,meeting:None,unread:Some(unread),notification:None});
         self.notification_bell_at=self.t;self.notification_bell_until=self.t+4.5;
     }
     pub(crate) fn tick_alerts(&mut self) {

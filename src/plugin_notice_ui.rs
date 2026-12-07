@@ -113,6 +113,7 @@ impl App {
                     bluetooth: None,
                     meeting: None,
                     unread: None,
+                    notification: None,
                 };
                 let source = &completion.source;
                 let oldest_from_source = self.plugin_notice_ui.unread.iter().enumerate()

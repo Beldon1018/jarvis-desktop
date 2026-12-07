@@ -12554,7 +12554,7 @@ fn platform_notification_enters_the_shared_hub_and_keeps_click_target() {
     h.app.receive_platform_notification(event);
     let alert = h.app.notice.clone().or_else(|| h.app.alerts.front().cloned()).expect("统一 Hub 应进入岛上提醒");
     assert_eq!(alert.body, "下午三点开会");
-    let accepted = h.app.notification_hub.clicked(&alert).expect("应保留点击目标");
+    let accepted = alert.notification.as_ref().expect("提醒应携带统一点击目标");
     assert_eq!(accepted.app_id, "WeChat");
     assert_eq!(accepted.target.as_deref(), Some("bundle:com.tencent.xinWeChat"));
 }
