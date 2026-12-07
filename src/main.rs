@@ -917,11 +917,10 @@ impl eframe::App for Shell {
             }
         }
         #[cfg(target_os = "macos")]
-        if self.notification_at.ready(Duration::from_secs(2)) {
+        if self.notification_at.ready(Duration::from_millis(500)) {
             self.notification_at=PollClock::now();
             if self.app.settings.notifications
                 && (self.app.settings.wechat_notifications || self.app.settings.wecom_notifications || self.app.settings.feishu_notifications || self.app.settings.dingtalk_notifications)
-                && jarvis_macos::notification::accessibility_trusted()
             {
                 use jarvis_platform::notification::NotificationProvider;
                 let events = self.mac_chat_notifications.drain().unwrap_or_default();
@@ -930,7 +929,7 @@ impl eframe::App for Shell {
                     ctx.request_repaint();
                 }
             }
-            ctx.request_repaint_after(Duration::from_secs(2));
+            ctx.request_repaint_after(Duration::from_millis(500));
         }
         #[cfg(not(target_os = "macos"))]
         let _=&self.notification_at;
@@ -1482,9 +1481,7 @@ impl eframe::App for Shell {
                 },
                 #[cfg(target_os = "macos")]
                 Cmd::RequestChatRemindersPermission=>{
-                    self.mac_chat_notifications.request_accessibility();
-                    let _=jarvis::child_process::spawn(std::process::Command::new("/usr/bin/open")
-                        .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"));
+                    // 消息来自系统通知对象，不需要辅助功能权限。
                 },
                 #[cfg(not(target_os = "macos"))]
                 Cmd::RequestChatRemindersPermission=>{},

@@ -12558,3 +12558,22 @@ fn platform_notification_enters_the_shared_hub_and_keeps_click_target() {
     assert_eq!(accepted.app_id, "WeChat");
     assert_eq!(accepted.target.as_deref(), Some("bundle:com.tencent.xinWeChat"));
 }
+
+#[test]
+fn mac_notification_center_message_keeps_real_group_sender_and_text() {
+    let mut h = H::new();
+    h.app.settings.notifications = true;
+    h.app.settings.wechat_notifications = true;
+    h.app.settings.notification_preview = true;
+    let event = jarvis_platform::notification::NotificationEvent::chat(
+        "macos.usernoted", "WeChat", "微信",
+    )
+    .with_preview("雾里云java5群", "墨竹笙箫: 500", 1_000)
+    .with_target(419, "bundle:com.tencent.xinWeChat");
+    h.app.receive_platform_notification(event);
+    let alert = h.app.notice.clone().or_else(|| h.app.alerts.front().cloned()).expect("真实微信通知应进入岛上提醒");
+    assert_eq!(alert.title, "雾里云java5群");
+    assert_eq!(alert.body, "墨竹笙箫: 500");
+    assert_ne!(alert.title, "蓝牙设备");
+    assert_ne!(alert.body, "蓝牙设备");
+}

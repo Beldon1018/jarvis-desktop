@@ -529,6 +529,12 @@ impl App {
             }
             let same_event=|old:&Alert| match (&a.meeting,&old.meeting) {
                 (Some((next,_)),Some((previous,_)))=>crate::calendar::dedupe_key(next)==crate::calendar::dedupe_key(previous),
+                // 通知中心每条消息都有稳定 dedupe key；不能只按应用名合并，
+                // 否则同一微信群连续两条消息会吞掉后一条。
+                _ if a.notification.is_some() || old.notification.is_some() => {
+                    a.notification.as_ref().zip(old.notification.as_ref()).is_some_and(|(new,old)|
+                        new.app_id==old.app_id && new.target.is_some() && new.target==old.target && new.title==old.title && new.body==old.body)
+                }
                 _=>old.source==a.source && old.title==a.title && old.unread==a.unread && (a.is_hud() || old.body==a.body),
             };
             if a.source!=AlertSource::Internal || a.title != "蓝牙设备" { self.alerts.retain(|old| !same_event(old)); }
@@ -637,16 +643,15 @@ impl App {
     pub fn receive_platform_notification(&mut self,event:jarvis_platform::notification::NotificationEvent){
         let app_id=event.app_id.clone();
         let client=crate::app::Messenger::from_notification_id(&app_id);
-        // macOS 的 Accessibility 只负责“有新消息”检测；它没有窗口/账号目标。
-        // 如果直接生成 Messenger 提醒，查看按钮会落到错误账号，正文也可能被覆盖。
-        // 因此无预览的无目标探测事件先进入统一的 External 队列，SQL/桥接事件仍保留应用身份。
-        let mac_probe = event.source_id=="macos.ax-chat";
+        // macOS 通知中心暂时没有可定位到微信账号的点击目标；消息仍按微信
+        // 身份进入统一提醒，但点击只打开应用，避免落到错误会话。
+        let mac_notification_center = event.source_id=="macos.usernoted";
         let app_enabled=if let Some(client)=client {
             match client {
                 crate::app::Messenger::Qq=>self.settings.notifications && self.settings.read_notifications,
                 other=>self.settings.notifications && other.enabled(&self.settings),
             }
-        } else if mac_probe {
+        } else if mac_notification_center {
             self.settings.notifications && self.settings.wechat_notifications
         } else {
             self.settings.notifications && self.settings.read_notifications && self.notification_apps.items.iter().any(|(id,_,on)|id==&app_id && *on)
@@ -659,12 +664,12 @@ impl App {
         accepted.alert_at=self.t;
         // 检测源已经在设置层按“每个应用自己的开关”过滤；这里不能再依赖
         // `NotificationApps` 的历史表，否则从未打开过该应用时首条提醒会被吞掉。
-        if !mac_probe && !self.notification_apps.observe(&accepted.app_id,&accepted.app_name){return;}
-        let unread=if mac_probe{None}else{client.map(crate::app::Unread::of)};
+        if !mac_notification_center && !self.notification_apps.observe(&accepted.app_id,&accepted.app_name){return;}
+        let unread=if mac_notification_center{None}else{client.map(crate::app::Unread::of)};
         if let Some(unread)=unread{self.mark_messenger(unread.source,0,0);}
         self.notification_bell_at=self.t;
         self.notification_bell_until=self.t+4.5;
-        let source=if mac_probe{AlertSource::External(accepted.app_id.clone())}else{client.map_or(AlertSource::External(accepted.app_id.clone()),AlertSource::Messenger)};
+        let source=if mac_notification_center{AlertSource::External(accepted.app_id.clone())}else{AlertSource::External(accepted.app_id.clone())};
         let alert_at=self.t;
         let notification=Some(accepted.clone());
         self.enqueue_alert(Alert{
@@ -792,12 +797,14 @@ impl App {
             nc.circle(314.0,17.5,2.0,Color32::from_rgb(255,72,72));
             nc.centered_text(16.0,14.0,&nc.fit(&a.title,11.0,W::Semibold,198.0),11.0,W::Semibold,theme::WHITE,H::Left);
             nc.centered_text(16.0,30.0,&nc.fit(&a.body,10.5,W::Regular,198.0),10.5,W::Regular,theme::GRAY,H::Left);
-            if let Some(accepted)=self.notification_hub.clicked(a) {
-                if notice_button(&nc,164.0,12.0,54.0,crate::tr!("查看", "View"),"external-view") {
-                    if let Some(bundle)=accepted.target.as_deref().and_then(|t|t.strip_prefix("bundle:")) {
-                        _cmds.push(Cmd::OpenNotificationBundle(bundle.into(),accepted.title.clone()));
-                    } else if accepted.target.is_none() {
-                        _cmds.push(Cmd::OpenNotificationApp(accepted.app_id.clone()));
+            if let AlertSource::External(app_id)=&a.source {
+                if crate::app::Messenger::from_notification_id(app_id).is_some()
+                    && notice_button(&nc,164.0,12.0,54.0,crate::tr!("查看", "View"),"external-view")
+                {
+                    if let Some(bundle)=a.notification.as_ref().and_then(|n|n.target.as_deref()).and_then(|target|target.strip_prefix("bundle:")) {
+                        _cmds.push(Cmd::OpenNotificationBundle(bundle.into(),a.title.clone()));
+                    } else {
+                        _cmds.push(Cmd::OpenNotificationApp(app_id.clone()));
                     }
                 }
             }
@@ -3011,10 +3018,9 @@ impl App {
                         let mut open_connect=false;
                         settings_card(ui,|ui|{
                             ui.add_enabled_ui(master,|ui|{
-                                setting_row(ui,crate::tr!("微信", "WeChat"),if caps.chat_adapters{crate::tr!("根据任务栏闪动提醒，不读取联系人或聊天正文", "Detects taskbar flashes without reading contacts or messages")}else{crate::tr!("根据窗口未读状态提醒，不读取聊天正文", "Detects unread state without reading messages")},&mut self.settings.wechat_notifications);
+                                setting_row(ui,crate::tr!("微信", "WeChat"),if caps.chat_adapters{crate::tr!("根据任务栏闪动提醒，不读取联系人或聊天正文", "Detects taskbar flashes without reading contacts or messages")}else{crate::tr!("读取系统通知中的群名、发送人和消息正文", "Reads group name, sender, and message text from system notifications")},&mut self.settings.wechat_notifications);
                                 if !caps.chat_adapters && crate::platform::Platform::current()==crate::platform::Platform::MacOs {
-                                    settings_hint(ui,crate::tr!("仅检测应用未读窗口，只提示有新消息，不读取正文。首次使用需授予「辅助功能」权限。", "Detects unread windows only. Jarvis reports new messages without reading their contents. Accessibility permission is required on first use."));
-                                    if ui.button(crate::tr!("授予辅助功能权限", "Grant Accessibility Permission")).clicked(){self.pending.push(Cmd::RequestChatRemindersPermission);}
+                                    settings_hint(ui,crate::tr!("读取系统通知中心里的微信消息对象；标题、正文和会话来自通知本身，不扫描窗口，也不需要辅助功能权限。", "Reads WeChat notification objects from the system Notification Center. Title, body, and conversation come from the notification itself; no window scanning or Accessibility access is needed."));
                                 }
                                 if self.settings.wechat_notifications && caps.chat_adapters {
                                     use crate::model::{WechatWakeMethod,WechatWakeShortcut};

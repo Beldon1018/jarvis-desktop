@@ -41,6 +41,7 @@ pub struct Adapter {
     pub(crate) native:&'static windows::NativeAdapter,
 }
 
+const fn capture_wechat()->Capture{if cfg!(target_os="macos"){Capture::SystemToast}else{Capture::Taskbar}}
 const WECHAT:Adapter=Adapter{
     client:Messenger::Wechat,name:"微信",capture:Capture::Taskbar,notification_id:"WeChat",
     aliases:&["Weixin","Tencent.WeChat","Tencent.Weixin"],display_names:&["微信","WeChat","Weixin"],process_names:&["Weixin.exe","WeChat.exe"],publishers:&["tencent"],

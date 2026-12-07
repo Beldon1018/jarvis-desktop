@@ -9,7 +9,7 @@ Windows、macOS 和聊天应用桥接器使用同一套提醒事件、过滤、�
 
 ```text
 Windows 通知中心 ─┐
-macOS AX 未读探测 ─┼→ NotificationEvent → NotificationHub → AlertSource / 岛上通知
+macOS 通知中心对象 ─┼→ NotificationEvent → NotificationHub → AlertSource / 岛上通知
 本地桥接 HTTP ────┘
 ```
 
@@ -83,12 +83,10 @@ curl -fsS \
 
 macOS 没有公开的个人聊天消息读取 API。当前只实现：
 
-- 微信 / QQ / 企业微信 / 飞书 / 钉钉运行状态识别
-- Accessibility 未读标签变化检测
-- 只提示“有新消息”，不读取正文
-- 点击“查看”打开对应应用（不承诺跳到具体会话）
-
-需要“辅助功能”权限。不会逐句扫描聊天正文，也不会把窗口标题当作消息内容。
+- 读取 macOS 通知中心中微信、QQ、企业微信的真实通知对象
+- 从通知对象读取群名、发送人、正文、会话标识和点击目标
+- 不需要辅助功能权限，不扫描聊天窗口，不猜测控件
+- 点击“查看”打开对应应用（暂不承诺跳到具体会话）
 
 ## Windows 第一阶段
 
