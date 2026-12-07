@@ -27,6 +27,10 @@
 - [x] macOS 设置文案改用系统钥匙串、系统通知中心和平台通用描述
 - [x] 邮件、日历和天气凭据接入 macOS Keychain
 - [x] 设置窗口在 macOS 使用 NSScreen 工作区与逻辑点坐标恢复，多屏切换不再依赖 Win32
+- [x] 消息提醒建立跨平台 `NotificationEvent` → `NotificationHub` 统一协议
+- [x] macOS 接入 Accessibility 未读窗口探测，只提示有新消息、不读取正文
+- [x] 增加带一次性令牌的 loopback 本地桥接 HTTP 接口
+- [x] 增加 `docs/NOTIFICATION-PROTOCOL.md`，Windows 与 macOS 共用同一事件模型
 - [ ] 设置页显示器选择器的剩余视觉细节继续打磨
 
 ## 多显示器
@@ -107,4 +111,5 @@
 - 2026-12-06：macOS AirPods 解析迁入 `jarvis-macos::wireless`
 - 2026-12-06 重新打包：`dist/Jarvis.app` / `dist/Jarvis.dmg`，Universal `x86_64 arm64`，ad-hoc 签名与 DMG 校验通过；SHA-256 `e7fd9613161c07567cfb37c182801e149b67a30978325c7ccdc2e4a7c70f8be6`
 - 2026-12-07：设置页按平台能力隐藏 Windows 专属项；邮件/日历/天气凭据接入 macOS Keychain；设置窗口改用 NSScreen 工作区与逻辑点坐标
+- 2026-12-07：消息提醒统一协议、macOS 未读检测、loopback 本地桥接与协议文档完成
 - 2026-12-07：`cargo test --lib` 通过，`1236 passed, 0 failed, 89 ignored`；隔离数据目录以 `--settings` 启动 10 秒无崩溃

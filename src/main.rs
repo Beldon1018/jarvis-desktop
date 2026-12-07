@@ -131,12 +131,41 @@ struct Shell {
     quota: jarvis::quota::Service,
     quota_sig: Option<(bool,Vec<jarvis::quota::Account>)>,
     quota_at: PollClock,
+    #[cfg(target_os = "macos")]
+    mac_chat_notifications: jarvis_macos::notification::MacChatProvider,
+    notification_ingress: Option<jarvis::notification_ingress::Ingress>,
+    notification_at: PollClock,
 }
 
 fn module_off() -> &'static str { jarvis::tr!("该功能已在「页面管理」中关闭", "This feature is disabled in Pages") }
 
 impl Shell {
     /// 按模块开关启停后台服务：关闭的模块不保留任何线程，重新开启时从头对齐配置。
+    fn reconcile_notification_ingress(&mut self,ctx:&egui::Context){
+        if !self.app.settings.notification_bridge {
+            self.notification_ingress=None;
+            std::env::remove_var(jarvis::notification_ingress::PORT_ENV);
+            std::env::remove_var(jarvis::notification_ingress::TOKEN_ENV);
+            let _=std::fs::remove_file(jarvis::model::config_dir().join("notification-bridge.json"));
+            return;
+        }
+        if self.notification_ingress.is_none() {
+            let repaint=ctx.clone();
+            match jarvis::notification_ingress::start_with_loopback(move||repaint.request_repaint()) {
+                Ok(ingress)=>{
+                    let port=ingress.port;
+                    let token=ingress.token.clone();
+                    std::env::set_var(jarvis::notification_ingress::PORT_ENV,port.to_string());
+                    std::env::set_var(jarvis::notification_ingress::TOKEN_ENV,&token);
+                    let dir=jarvis::model::config_dir();
+                    let _=std::fs::create_dir_all(&dir);
+                    let _=jarvis::model::atomic_write(&dir.join("notification-bridge.json"),format!(r#"{{"endpoint":"http://127.0.0.1:{port}/notification","token":"{token}"}}"#).as_bytes());
+                    self.notification_ingress=Some(ingress);
+                }
+                Err(error)=>self.app.say(jarvis::tr!("本地通知接入启动失败：{error}", "Local notification ingress failed: {error}";)),
+            }
+        }
+    }
     fn reconcile_modules(&mut self,ctx:&egui::Context){
         let mail_on=self.app.module_on(app::MAIL_PAGE);
         if mail_on!=self.mail.is_some() {self.mail=mail_on.then(jarvis::mail::Service::start);self.mail_sig=None;}
@@ -478,6 +507,10 @@ impl Shell {
             cal_sig: None,
             clipboard_watch: None,
             quota: jarvis::quota::Service::start(), quota_sig: None, quota_at: PollClock::default(),
+            #[cfg(target_os = "macos")]
+            mac_chat_notifications: jarvis_macos::notification::MacChatProvider::new(),
+            notification_ingress: None,
+            notification_at: PollClock::default(),
         }
     }
 
@@ -884,6 +917,30 @@ impl eframe::App for Shell {
             }
         }
         #[cfg(target_os = "macos")]
+        if self.notification_at.ready(Duration::from_secs(2)) {
+            self.notification_at=PollClock::now();
+            if self.app.settings.notifications
+                && (self.app.settings.wechat_notifications || self.app.settings.wecom_notifications || self.app.settings.feishu_notifications || self.app.settings.dingtalk_notifications)
+                && jarvis_macos::notification::accessibility_trusted()
+            {
+                use jarvis_platform::notification::NotificationProvider;
+                let events = self.mac_chat_notifications.drain().unwrap_or_default();
+                for event in events {
+                    self.app.receive_platform_notification(event);
+                    ctx.request_repaint();
+                }
+            }
+            ctx.request_repaint_after(Duration::from_secs(2));
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _=&self.notification_at;
+        if let Some(ingress)=&self.notification_ingress {
+            while let Some(event)=ingress.try_recv(){
+                self.app.receive_platform_notification(event);
+                ctx.request_repaint();
+            }
+        }
+        #[cfg(target_os = "macos")]
         if let Some(receiver)=&self.bt_rx {
             while let Ok(found)=receiver.try_recv() {
                 if self.bt!=found {self.bt=found;ctx.request_repaint();}
@@ -1053,6 +1110,7 @@ impl eframe::App for Shell {
         #[cfg(windows)]
         if self.native.as_ref().is_some_and(|w|w.page_scroll_cancelled()) {self.app.cancel_page_scroll();}
         self.reconcile_modules(ctx);
+        self.reconcile_notification_ingress(ctx);
         mark!("模块对齐");
         // v0.5.5 邮件：开关 / 间隔 / 账号清单变了就重新对齐收信线程，再把事件交给界面。
         // 每帧只比较不复制，确有变化时才复制账号清单。
@@ -1421,6 +1479,26 @@ impl eframe::App for Shell {
                 Cmd::OpenAccessibilitySettings=>{
                     let _=jarvis::child_process::spawn(std::process::Command::new("/usr/bin/open")
                         .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"));
+                },
+                #[cfg(target_os = "macos")]
+                Cmd::RequestChatRemindersPermission=>{
+                    self.mac_chat_notifications.request_accessibility();
+                    let _=jarvis::child_process::spawn(std::process::Command::new("/usr/bin/open")
+                        .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"));
+                },
+                #[cfg(not(target_os = "macos"))]
+                Cmd::RequestChatRemindersPermission=>{},
+                Cmd::OpenNotificationApp(app_id)=>{
+                    #[cfg(target_os = "macos")]
+                    if let Err(error)=self.mac_chat_notifications.open_app(&app_id){self.app.messenger_unavailable(error);ctx.request_repaint();}
+                    #[cfg(not(target_os = "macos"))]
+                    {let _=app_id;}
+                },
+                Cmd::OpenNotificationBundle(bundle,name)=>{
+                    #[cfg(target_os = "macos")]
+                    if let Err(error)=self.mac_chat_notifications.open_bundle(&bundle,&name){self.app.messenger_unavailable(error);ctx.request_repaint();}
+                    #[cfg(not(target_os = "macos"))]
+                    {let _=bundle;_=name;}
                 },
                 Cmd::CalendarImport=>{
                     #[cfg(windows)] match jarvis::system::pick_files_for(jarvis::tr!("选择要导入的日历文件（.ics）", "Choose calendar files to import (.ics)"),true){

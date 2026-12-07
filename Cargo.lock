@@ -359,6 +359,7 @@ dependencies = [
  "iana-time-zone",
  "js-sys",
  "num-traits",
+ "serde",
  "wasm-bindgen",
  "windows-link",
 ]
@@ -1492,6 +1493,7 @@ dependencies = [
 name = "jarvis-macos"
 version = "0.1.0"
 dependencies = [
+ "block2 0.6.2",
  "core-foundation 0.9.4",
  "core-graphics",
  "jarvis-core",
@@ -1509,7 +1511,9 @@ dependencies = [
 name = "jarvis-platform"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "jarvis-core",
+ "serde",
 ]
 
 [[package]]

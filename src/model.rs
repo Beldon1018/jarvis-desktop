@@ -155,7 +155,7 @@ pub(crate) fn save_health_pending(pending: [bool; 2]) {
     );
 }
 
-pub(crate) fn atomic_write(path: &Path, body: &[u8]) -> std::io::Result<()> {
+pub fn atomic_write(path: &Path, body: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     use std::sync::atomic::{AtomicU64, Ordering};
     static SERIAL: AtomicU64 = AtomicU64::new(0);
@@ -448,6 +448,8 @@ pub struct Settings {
     /// 接上电源、充满、电量偏低时在岛上提示。
     pub bluetooth_battery_notifications: bool,
     pub read_notifications: bool,
+    /// 本地 HTTP 桥接器；只监听 loopback，配套一次性会话令牌。
+    pub notification_bridge: bool,
     pub wechat_notifications: bool,
     pub wecom_notifications: bool,
     pub feishu_notifications: bool,
@@ -564,6 +566,7 @@ impl Default for Settings {
             bluetooth_resident_custom: false,
             bluetooth_battery_notifications: true,
             read_notifications: false,
+            notification_bridge: false,
             wechat_notifications: false,
             wecom_notifications: false,
             feishu_notifications: false,
@@ -808,6 +811,7 @@ impl Settings {
                     }
                 }
                 "read_notifications" => s.read_notifications = v == "1",
+                "notification_bridge" => s.notification_bridge = v == "1",
                 "wechat_notifications" => s.wechat_notifications = v == "1",
                 "wecom_notifications" => s.wecom_notifications = v == "1",
                 "feishu_notifications" => s.feishu_notifications = v == "1",
@@ -1069,6 +1073,10 @@ impl Settings {
                 (
                     "read_notifications".into(),
                     (self.read_notifications as u8).to_string(),
+                ),
+                (
+                    "notification_bridge".into(),
+                    (self.notification_bridge as u8).to_string(),
                 ),
                 (
                     "wechat_notifications".into(),

@@ -74,7 +74,7 @@ mailparse = "0.18"
 regex = "1"
 roxmltree = "0.19"
 url = "2"
-chrono = "0.4"
+chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = { version = "0.10", features = ["serde"] }
 iana-time-zone = "0.1"
 rrule = "0.14.0"

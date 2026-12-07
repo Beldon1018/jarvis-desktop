@@ -11,6 +11,8 @@ pub mod instance;
 #[cfg(target_os = "macos")]
 pub mod media;
 #[cfg(target_os = "macos")]
+pub mod notification;
+#[cfg(target_os = "macos")]
 pub mod power;
 #[cfg(target_os = "macos")]
 pub mod shell;

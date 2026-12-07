@@ -21,6 +21,10 @@ pub(crate) struct Capabilities {
     pub render_compat: bool,
     pub system_notifications: bool,
     pub notification_reader: bool,
+    /// 当前平台已实现且经过实机验证的聊天应用提醒检测。
+    pub chat_reminders: bool,
+    /// 通过平台原生通知服务发送贾维斯的系统提醒。
+    pub notification_delivery: bool,
     pub chat_adapters: bool,
     pub app_avoidance: bool,
     pub system_proxy: bool,
@@ -55,6 +59,8 @@ impl Platform {
                 render_compat: true,
                 system_notifications: true,
                 notification_reader: true,
+                chat_reminders: true,
+                notification_delivery: true,
                 chat_adapters: true,
                 app_avoidance: true,
                 system_proxy: true,
@@ -72,6 +78,8 @@ impl Platform {
                 render_compat: false,
                 system_notifications: false,
                 notification_reader: false,
+                chat_reminders: true,
+                notification_delivery: false,
                 chat_adapters: false,
                 app_avoidance: false,
                 system_proxy: false,
@@ -87,6 +95,8 @@ impl Platform {
                 render_compat: false,
                 system_notifications: false,
                 notification_reader: false,
+                chat_reminders: false,
+                notification_delivery: false,
                 chat_adapters: false,
                 app_avoidance: false,
                 system_proxy: false,
@@ -174,6 +184,8 @@ mod tests {
         assert!(!caps.render_compat);
         assert!(!caps.system_notifications);
         assert!(!caps.notification_reader);
+        assert!(caps.chat_reminders);
+        assert!(!caps.notification_delivery);
         assert!(!caps.chat_adapters);
         assert!(!caps.app_avoidance);
         assert!(!caps.system_proxy);
@@ -192,6 +204,7 @@ mod tests {
         assert!(caps.render_compat);
         assert!(caps.system_notifications);
         assert!(caps.notification_reader);
+        assert!(caps.chat_reminders);
         assert!(caps.chat_adapters);
         assert!(caps.app_avoidance);
         assert!(caps.system_proxy);

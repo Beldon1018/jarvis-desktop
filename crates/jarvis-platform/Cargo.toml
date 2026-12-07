@@ -6,4 +6,6 @@ license = "MIT"
 description = "贾维斯的平台能力协议：媒体、显示、无线设备、通知、电源与天气"
 
 [dependencies]
+chrono = { version = "0.4", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
 jarvis-core = { path = "../jarvis-core" }

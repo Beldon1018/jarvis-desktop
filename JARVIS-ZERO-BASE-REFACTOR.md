@@ -43,6 +43,9 @@
 - [x] 定义 `BluetoothProvider` 协议
 - [x] AirPods / 蓝牙设备动态部件可映射为无线设备快照
 - [x] 定义 `NotificationProvider` 协议
+- [x] 通知事件扩展为跨平台应用身份、正文授权、去重与点击目标
+- [x] 根应用接入统一 `NotificationHub` 与 loopback 本地桥接
+- [x] macOS 接入 Accessibility 未读探测并保留 Windows 通知中心/任务栏路径
 - [x] 定义 `PowerProvider` / `WeatherProvider` 协议
 - [ ] UI 改为只消费快照与平台无关命令（协议已就绪，正在迁移）
 
@@ -135,4 +138,5 @@
 - 2026-12-06：发布包使用隔离数据目录启动成功，未覆盖用户正在运行的 `/Applications/Jarvis.app`
 - 2026-12-07：平台能力与设置窗口定向测试通过；`cargo check --bin jarvis` 通过
 - 2026-12-07：根库 `cargo test --lib` 通过，`1236 passed, 0 failed, 89 ignored`
+- 2026-12-07：消息提醒统一协议完成；`jarvis-macos` 通知测试通过，根库 `1243 passed, 0 failed, 89 ignored`
 - 2026-12-07：隔离数据目录启动 `jarvis --settings` 运行 10 秒，Metal 后端初始化正常且无错误输出

@@ -18,7 +18,7 @@ pub use windows::{Runtime,ToastAccounts,TaskbarEvent};
 pub enum Messenger {Wechat,Qq,WeCom,Feishu,DingTalk}
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub enum Capture {Taskbar,SystemToast}
+pub enum Capture {Taskbar,SystemToast,Accessibility}
 
 /// 只注册已经实现的客户端；新增后端在这里声明识别信息和行为边界。
 pub struct Adapter {

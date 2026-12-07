@@ -12536,3 +12536,25 @@ fn resident_power_is_optional_sorted_and_persisted() {
     assert_eq!(loaded.performance_metrics, mask);
     assert_eq!(loaded.performance_metric_order, vec![Metric::GpuPower, Metric::CpuPower]);
 }
+
+#[test]
+fn platform_notification_enters_the_shared_hub_and_keeps_click_target() {
+    let mut h = H::new();
+    h.app.settings.notifications = true;
+    h.app.settings.read_notifications = true;
+    h.app.settings.wechat_notifications = true;
+    h.app.settings.notification_preview = true;
+    h.app.notification_apps.items.push(("WeChat".into(), "微信".into(), true));
+    let mut event = jarvis_platform::notification::NotificationEvent::chat(
+        "local.bridge", "WeChat", "微信",
+    )
+    .with_preview("张三", "下午三点开会", 1000)
+    .with_target(42, "bundle:com.tencent.xinWeChat");
+    event.dedupe_key = Some("shared-hub-smoke".into());
+    h.app.receive_platform_notification(event);
+    let alert = h.app.notice.clone().or_else(|| h.app.alerts.front().cloned()).expect("统一 Hub 应进入岛上提醒");
+    assert_eq!(alert.body, "下午三点开会");
+    let accepted = h.app.notification_hub.clicked(&alert).expect("应保留点击目标");
+    assert_eq!(accepted.app_id, "WeChat");
+    assert_eq!(accepted.target.as_deref(), Some("bundle:com.tencent.xinWeChat"));
+}

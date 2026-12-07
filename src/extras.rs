@@ -626,6 +626,53 @@ impl App {
     }
     pub fn set_messenger_status(&mut self,client:crate::app::Messenger,status:String){self.messenger_statuses.insert(client,status);}
     pub fn messenger_status(&self,client:crate::app::Messenger)->&str{self.messenger_statuses.get(&client).map(String::as_str).unwrap_or("")}
+    /// 平台无关消息提醒入口。Windows 通知中心、macOS Accessibility 探测和后续
+    /// 聊天桥接器都走这里，避免每个平台复制一份过滤与正文保护逻辑。
+    pub fn receive_platform_notification(&mut self,event:jarvis_platform::notification::NotificationEvent){
+        let app_id=event.app_id.clone();
+        let client=crate::app::Messenger::from_notification_id(&app_id);
+        // macOS 的 Accessibility 只负责“有新消息”检测；它没有窗口/账号目标。
+        // 如果直接生成 Messenger 提醒，查看按钮会落到错误账号，正文也可能被覆盖。
+        // 因此无预览的无目标探测事件先进入统一的 External 队列，SQL/桥接事件仍保留应用身份。
+        let mac_probe = event.source_id=="macos.ax-chat";
+        let app_enabled=if let Some(client)=client {
+            match client {
+                crate::app::Messenger::Qq=>self.settings.notifications && self.settings.read_notifications,
+                other=>self.settings.notifications && other.enabled(&self.settings),
+            }
+        } else if mac_probe {
+            self.settings.notifications && self.settings.wechat_notifications
+        } else {
+            self.settings.notifications && self.settings.read_notifications && self.notification_apps.items.iter().any(|(id,_,on)|id==&app_id && *on)
+        };
+        let preview=crate::notification_hub::PreviewPolicy {
+            enabled:self.settings.notification_preview,
+            app_enabled,
+        };
+        let Some(mut accepted)=self.notification_hub.accept(event,preview) else{return;};
+        accepted.alert_at=self.t;
+        // 检测源已经在设置层按“每个应用自己的开关”过滤；这里不能再依赖
+        // `NotificationApps` 的历史表，否则从未打开过该应用时首条提醒会被吞掉。
+        if !mac_probe && !self.notification_apps.observe(&accepted.app_id,&accepted.app_name){return;}
+        let unread=if mac_probe{None}else{client.map(crate::app::Unread::of)};
+        if let Some(unread)=unread{self.mark_messenger(unread.source,0,0);}
+        self.notification_bell_at=self.t;
+        self.notification_bell_until=self.t+4.5;
+        let source=if mac_probe{AlertSource::External(accepted.app_id.clone())}else{client.map_or(AlertSource::External(accepted.app_id.clone()),AlertSource::Messenger)};
+        let alert_at=self.t;
+        self.notification_hub.remember(accepted.clone());
+        self.enqueue_alert(Alert{
+            source,
+            title:accepted.title,
+            body:accepted.body,
+            page:usize::MAX,
+            at:alert_at,
+            duration:4.5,
+            bluetooth:None,
+            meeting:None,
+            unread,
+        },false);
+    }
     pub fn receive_notification(&mut self, app:String, id:String, body:String){
         self.receive_notification_from(app,id,body,None);
     }
@@ -724,7 +771,9 @@ impl App {
             nc.circle(31.0,14.0,2.6,Color32::from_rgb(255,72,72));
             nc.centered_text(44.0,14.0,a.display_title(),11.0,W::Semibold,theme::WHITE,H::Left);
             nc.centered_text(44.0,30.0,&nc.fit(&a.display_body(),10.5,W::Regular,154.0),10.5,W::Regular,theme::GRAY,H::Left);
-            if notice_button(&nc,206.0,12.0,52.0,crate::tr!("查看", "View"),"messenger-view"){_cmds.push(Cmd::ViewMessenger(a.unread.unwrap_or_else(||self.latest_unread(source))));}
+            if notice_button(&nc,206.0,12.0,52.0,crate::tr!("查看", "View"),"messenger-view"){
+                _cmds.push(Cmd::ViewMessenger(a.unread.unwrap_or_else(||self.latest_unread(source))));
+            }
             if notice_button(&nc,265.0,12.0,52.0,crate::tr!("关闭", "Dismiss"),"messenger-dismiss"){
                 if source.adapter().dismiss_unread{if let Some(unread)=a.unread{self.discard_unread(unread);}}
                 self.notice=None;self.notification_bell_until=0.0;
@@ -736,6 +785,15 @@ impl App {
             nc.circle(314.0,17.5,2.0,Color32::from_rgb(255,72,72));
             nc.centered_text(16.0,14.0,&nc.fit(&a.title,11.0,W::Semibold,198.0),11.0,W::Semibold,theme::WHITE,H::Left);
             nc.centered_text(16.0,30.0,&nc.fit(&a.body,10.5,W::Regular,198.0),10.5,W::Regular,theme::GRAY,H::Left);
+            if let Some(accepted)=self.notification_hub.clicked(a) {
+                if notice_button(&nc,164.0,12.0,54.0,crate::tr!("查看", "View"),"external-view") {
+                    if let Some(bundle)=accepted.target.as_deref().and_then(|t|t.strip_prefix("bundle:")) {
+                        _cmds.push(Cmd::OpenNotificationBundle(bundle.into(),accepted.title.clone()));
+                    } else if accepted.target.is_none() {
+                        _cmds.push(Cmd::OpenNotificationApp(accepted.app_id.clone()));
+                    }
+                }
+            }
             if notice_button(&nc,226.0,12.0,60.0,crate::tr!("关闭", "Dismiss"),"external-dismiss"){
                 self.notice=None;
                 self.notification_bell_until=0.0;
@@ -2912,7 +2970,7 @@ impl App {
                             // 提醒方式由系统通知和提示音两个设置共同决定。
                             ui.separator();
                             ui.add_enabled_ui(self.settings.notifications,|ui|{
-                                if caps.system_notifications {
+                                if caps.system_notifications && caps.notification_delivery {
                                     let mut mode:u8=if !self.settings.system_notify{0}else if self.settings.sound{2}else{1};
                                     settings_control_row_right(ui,crate::tr!("提醒方式", "Delivery"),|ui|{settings_segmented(ui,&mut mode,&[(0,crate::tr!("仅岛上", "Island Only")),(1,crate::tr!("加系统通知", "Add System Notification")),(2,crate::tr!("系统通知 + 声音", "Notification + Sound"))],96.0);});
                                     settings_hint(ui,[crate::tr!("只在岛上提醒，不发送系统通知", "Show alerts on the island only"),crate::tr!("同时在系统通知中心留下记录，不响铃", "Also leave a silent alert in the system notification center"),crate::tr!("同时发送系统通知并播放提示音", "Also send a system notification and play a sound")][mode as usize]);
@@ -2936,7 +2994,7 @@ impl App {
                             }
                             setting_row(ui,crate::tr!("蓝牙设备连接", "Bluetooth Connections"),crate::tr!("连接与断开时提醒", "Show alerts when devices connect or disconnect"),&mut self.settings.bluetooth_notifications);
                         });
-                        if caps.chat_adapters {
+                        if caps.chat_adapters || caps.chat_reminders {
                         // 聊天软件：一个软件一行、一个开关；附属选项缩进跟在所属软件下面。
                         let master=self.settings.notifications;
                         settings_label(ui,crate::tr!("聊天软件", "Chat Apps"));
@@ -2946,8 +3004,12 @@ impl App {
                         let mut open_connect=false;
                         settings_card(ui,|ui|{
                             ui.add_enabled_ui(master,|ui|{
-                                setting_row(ui,crate::tr!("微信", "WeChat"),crate::tr!("根据任务栏闪动提醒，不读取联系人或聊天正文", "Detects taskbar flashes without reading contacts or messages"),&mut self.settings.wechat_notifications);
-                                if self.settings.wechat_notifications {
+                                setting_row(ui,crate::tr!("微信", "WeChat"),if caps.chat_adapters{crate::tr!("根据任务栏闪动提醒，不读取联系人或聊天正文", "Detects taskbar flashes without reading contacts or messages")}else{crate::tr!("根据窗口未读状态提醒，不读取聊天正文", "Detects unread state without reading messages")},&mut self.settings.wechat_notifications);
+                                if !caps.chat_adapters && crate::platform::Platform::current()==crate::platform::Platform::MacOs {
+                                    settings_hint(ui,crate::tr!("仅检测应用未读窗口，只提示有新消息，不读取正文。首次使用需授予「辅助功能」权限。", "Detects unread windows only. Jarvis reports new messages without reading their contents. Accessibility permission is required on first use."));
+                                    if ui.button(crate::tr!("授予辅助功能权限", "Grant Accessibility Permission")).clicked(){self.pending.push(Cmd::RequestChatRemindersPermission);}
+                                }
+                                if self.settings.wechat_notifications && caps.chat_adapters {
                                     use crate::model::{WechatWakeMethod,WechatWakeShortcut};
                                     ui.horizontal(|ui|{ui.add_space(22.0);ui.vertical(|ui|{
                                         setting_row(ui,crate::tr!("托盘一键唤起", "Open from the Tray"),crate::tr!("微信缩在托盘时，点提醒直接唤起微信", "Click an alert to open WeChat when it is in the system tray"),&mut self.settings.wechat_tray_open);
@@ -2976,60 +3038,75 @@ impl App {
                                 setting_row(ui,crate::tr!("企业微信", "WeCom"),"",&mut self.settings.wecom_notifications);
                                 setting_row(ui,crate::tr!("飞书", "Feishu"),"",&mut self.settings.feishu_notifications);
                                 setting_row(ui,crate::tr!("钉钉", "DingTalk"),"",&mut self.settings.dingtalk_notifications);
-                                settings_hint(ui,crate::tr!("企业微信、飞书、钉钉需在客户端开启任务栏闪动；点击提醒打开对应窗口。", "Enable taskbar flashing in WeCom, Feishu, or DingTalk. Click an alert to open its window."));
+                                if caps.chat_adapters {
+                                    settings_hint(ui,crate::tr!("企业微信、飞书、钉钉需在客户端开启任务栏闪动；点击提醒打开对应窗口。", "Enable taskbar flashing in WeCom, Feishu, or DingTalk. Click an alert to open its window."));
+                                } else {
+                                    settings_hint(ui,""); // macOS uses the unsupported hint below.
+                                }
                                 for client in crate::messenger::Messenger::OFFICE {
                                     if client.enabled(&self.settings) && !self.messenger_status(client).is_empty(){settings_hint(ui,&self.messenger_status(client));}
                                 }
-                                ui.separator();
-                                ui.horizontal(|ui|{
-                                    ui.vertical(|ui|{
-                                        ui.spacing_mut().item_spacing.y=2.0;
-                                        ui.label(egui::RichText::new(crate::tr!("QQ 与其他应用", "QQ and Other Apps")).size(13.0).color(settings_color(ctx,Color32::WHITE,Color32::from_rgb(30,34,41))));
-                                        ui.label(egui::RichText::new(&self.listener_status).size(11.5).color(settings_color(ctx,Color32::from_gray(175),Color32::from_gray(90))));
-                                    });
-                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
-                                        if self.settings.read_notifications {
-                                            if ui.button(if self.settings.qq_only{crate::tr!("断开 QQ 通知", "Disconnect QQ")}else{crate::tr!("断开系统通知", "Disconnect Windows Notifications")}).clicked(){self.pending.push(Cmd::DisconnectNotifications);}
-                                        } else if ui.button(crate::tr!("连接…", "Connect…")).clicked(){open_connect=true;}
-                                    });
-                                });
-                                sub(ui,crate::tr!("显示通知正文", "Show Notification Text"),crate::tr!("适用于 QQ、Windows 通知和本机接入；屏幕共享时建议关闭", "Applies to QQ, Windows notifications, and local integrations. Turn off when sharing your screen."),&mut self.settings.notification_preview);
-                                // 收到过通知的应用可能有几十个：默认收起，展开后用可点选的标签排成几行，不再一应用一行。
-                                let before_apps=self.notification_apps.items.clone();
-                                let total=self.notification_apps.items.len();
-                                if total>0 {
-                                    let on_count=self.notification_apps.items.iter().filter(|(_,_,enabled)|*enabled).count();
-                                    ui.horizontal(|ui|{ui.add_space(22.0);ui.vertical(|ui|{
-                                        egui::CollapsingHeader::new(egui::RichText::new(crate::tr!("按应用接收（已开 {on_count} / 共 {total}）", "Apps ({on_count} of {total} enabled)";)).size(12.5)).id_salt("settings-notification-apps").default_open(false).show(ui,|ui|{
-                                            ui.horizontal_wrapped(|ui|{
-                                                ui.spacing_mut().item_spacing=egui::vec2(6.0,6.0);
-                                                for (_,name,enabled) in &mut self.notification_apps.items {
-                                                    if settings_toggle_chip(ui,name,*enabled).clicked(){*enabled=!*enabled;}
-                                                }
-                                            });
-                                            settings_hint(ui,crate::tr!("点选切换；绿色为接收，灰框为不接收。应用会在收到通知后出现在这里。", "Click an app to toggle its notifications. Green means enabled. Apps appear here after sending a notification."));
+                                if caps.notification_reader {
+                                    ui.separator();
+                                    ui.horizontal(|ui|{
+                                        ui.vertical(|ui|{
+                                            ui.spacing_mut().item_spacing.y=2.0;
+                                            ui.label(egui::RichText::new(crate::tr!("QQ 与其他应用", "QQ and Other Apps")).size(13.0).color(settings_color(ctx,Color32::WHITE,Color32::from_rgb(30,34,41))));
+                                            ui.label(egui::RichText::new(&self.listener_status).size(11.5).color(settings_color(ctx,Color32::from_gray(175),Color32::from_gray(90))));
                                         });
-                                    });});
+                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
+                                            if self.settings.read_notifications {
+                                                if ui.button(if self.settings.qq_only{crate::tr!("断开 QQ 通知", "Disconnect QQ")}else{crate::tr!("断开系统通知", "Disconnect System Notifications")}).clicked(){self.pending.push(Cmd::DisconnectNotifications);}
+                                            } else if ui.button(crate::tr!("连接…", "Connect…")).clicked(){open_connect=true;}
+                                        });
+                                    });
                                 }
-                                if before_apps!=self.notification_apps.items{self.notification_apps.save();}
+                                sub(ui,crate::tr!("显示通知正文", "Show Notification Text"),crate::tr!("适用于已获授权的应用通知；屏幕共享时建议关闭", "Applies to authorized app notifications. Turn off when sharing your screen."),&mut self.settings.notification_preview);
+                                ui.separator();
+                                setting_row(ui,crate::tr!("本地应用桥接", "Local app bridge"),crate::tr!("允许本机聊天桥接器通过带令牌的 loopback HTTP 接口投递通知；不监听局域网", "Allow local chat bridges to deliver notifications over token-authenticated loopback HTTP. No LAN listener."),&mut self.settings.notification_bridge);
+                                if self.settings.notification_bridge {
+                                    settings_hint(ui,crate::tr!("接口：POST http://127.0.0.1:动态端口/notification；端口、令牌与示例写入本机数据目录的 notification-bridge.json，仅监听 loopback。", "Endpoint: POST http://127.0.0.1:<dynamic-port>/notification. The port, token, and example are written to notification-bridge.json in the local data folder; the listener is loopback-only."));
+                                }
+                                if caps.notification_reader {
+                                    // 收到过通知的应用可能有几十个：默认收起，展开后用可点选的标签排成几行，不再一应用一行。
+                                    let before_apps=self.notification_apps.items.clone();
+                                    let total=self.notification_apps.items.len();
+                                    if total>0 {
+                                        let on_count=self.notification_apps.items.iter().filter(|(_,_,enabled)|*enabled).count();
+                                        ui.horizontal(|ui|{ui.add_space(22.0);ui.vertical(|ui|{
+                                            egui::CollapsingHeader::new(egui::RichText::new(crate::tr!("按应用接收（已开 {on_count} / 共 {total}）", "Apps ({on_count} of {total} enabled)";)).size(12.5)).id_salt("settings-notification-apps").default_open(false).show(ui,|ui|{
+                                                ui.horizontal_wrapped(|ui|{
+                                                    ui.spacing_mut().item_spacing=egui::vec2(6.0,6.0);
+                                                    for (_,name,enabled) in &mut self.notification_apps.items {
+                                                        if settings_toggle_chip(ui,name,*enabled).clicked(){*enabled=!*enabled;}
+                                                    }
+                                                });
+                                                settings_hint(ui,crate::tr!("点选切换；绿色为接收，灰框为不接收。应用会在收到通知后出现在这里。", "Click an app to toggle its notifications. Green means enabled. Apps appear here after sending a notification."));
+                                            });
+                                        });});
+                                    }
+                                    if before_apps!=self.notification_apps.items{self.notification_apps.save();}
+                                }
                             });
                         });
-                        let connect_id=egui::Id::new("settings-notify-connect");
-                        if open_connect {ctx.data_mut(|d|d.insert_temp(connect_id,true));}
-                        if ctx.data(|d|d.get_temp::<bool>(connect_id)).unwrap_or(false) {
-                            let mut close=false;
-                            let modal=egui::Modal::new(connect_id.with("modal")).frame(settings_modal_frame(ctx)).backdrop_color(Color32::from_black_alpha(110)).show(ctx,|ui|{
-                                ui.set_width(360.0);
-                                settings_apply_style(ui);if settings_modal_title(ui,crate::tr!("连接 QQ 与其他应用", "Connect QQ and Other Apps")){close=true;}
-                                if ui.add_sized([ui.available_width(),30.0],egui::Button::new(crate::tr!("只连接 QQ", "Connect Only QQ"))).clicked(){self.pending.push(Cmd::RequestQqNotifications);close=true;}
-                                settings_hint(ui,crate::tr!("QQ 需开启系统通知；新通知在岛上显示约 4.5 秒，默认隐藏正文。", "Enable Windows notifications in QQ. New alerts appear on the island for about 4.5 seconds, with message text hidden by default."));
-                                ui.add_space(6.0);
-                                if ui.add_sized([ui.available_width(),30.0],egui::Button::new(crate::tr!("连接所有应用通知", "Connect All App Notifications"))).clicked(){self.pending.push(Cmd::RequestNotifications);close=true;}
-                                settings_hint(ui,crate::tr!("只接收 Windows 通知中心可见的内容；应用会在收到通知后出现在列表里。", "Only receives notifications shown in Windows Notification Center. Apps appear in the list after sending a notification."));
-                                ui.add_space(8.0);
-                                if ui.button(crate::tr!("取消", "Cancel")).clicked(){close=true;}
-                            });
-                            if close || modal.should_close() {ctx.data_mut(|d|d.remove::<bool>(connect_id));}
+                        if caps.notification_reader {
+                            let connect_id=egui::Id::new("settings-notify-connect");
+                            if open_connect {ctx.data_mut(|d|d.insert_temp(connect_id,true));}
+                            if ctx.data(|d|d.get_temp::<bool>(connect_id)).unwrap_or(false) {
+                                let mut close=false;
+                                let modal=egui::Modal::new(connect_id.with("modal")).frame(settings_modal_frame(ctx)).backdrop_color(Color32::from_black_alpha(110)).show(ctx,|ui|{
+                                    ui.set_width(360.0);
+                                    settings_apply_style(ui);if settings_modal_title(ui,crate::tr!("连接 QQ 与其他应用", "Connect QQ and Other Apps")){close=true;}
+                                    if ui.add_sized([ui.available_width(),30.0],egui::Button::new(crate::tr!("只连接 QQ", "Connect Only QQ"))).clicked(){self.pending.push(Cmd::RequestQqNotifications);close=true;}
+                                    settings_hint(ui,crate::tr!("QQ 需开启系统通知；新通知在岛上显示约 4.5 秒，默认隐藏正文。", "Enable system notifications in QQ. New alerts appear on the island for about 4.5 seconds, with message text hidden by default."));
+                                    ui.add_space(6.0);
+                                    if ui.add_sized([ui.available_width(),30.0],egui::Button::new(crate::tr!("连接所有应用通知", "Connect All App Notifications"))).clicked(){self.pending.push(Cmd::RequestNotifications);close=true;}
+                                    settings_hint(ui,crate::tr!("只接收系统通知中心可见的内容；应用会在收到通知后出现在列表里。", "Only receives notifications shown in the system notification center. Apps appear in the list after sending a notification."));
+                                    ui.add_space(8.0);
+                                    if ui.button(crate::tr!("取消", "Cancel")).clicked(){close=true;}
+                                });
+                                if close || modal.should_close() {ctx.data_mut(|d|d.remove::<bool>(connect_id));}
+                            }
                         }
                         #[cfg(windows)]
                         self.plugin_notice_settings(ui);
