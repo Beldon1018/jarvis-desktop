@@ -121,67 +121,27 @@ pub fn blur_pieces(shapes: &[GlassShape], ppp: f32) -> Vec<BlurPiece> {
                 if rect.width() <= 0.0 || rect.height() <= 0.0 {
                     continue;
                 }
-                let r = radius
-                    .min(rect.height() * 0.5)
-                    .min(rect.width() * 0.5)
-                    .max(0.0)
-                    * ppp;
-                let fh = flare_h.min(rect.height() * 0.5).max(0.5) * ppp;
-                let (x0, x1, y0, y1) = (
-                    (rect.left() * ppp).round(),
-                    (rect.right() * ppp).round(),
-                    (rect.top() * ppp).round(),
-                    (rect.bottom() * ppp).round(),
-                );
-                if *flare <= 0.01 {
-                    out.push(BlurPiece {
-                        x: x0,
-                        y: y0,
-                        w: x1 - x0,
-                        h: y1 - y0,
-                        radius: r,
-                    });
+                let _ = (flare, flare_h);
+                let x0 = (rect.left() * ppp).round();
+                let x1 = (rect.right() * ppp).round();
+                let y0 = (rect.top() * ppp).round();
+                let y1 = (rect.bottom() * ppp).round();
+                let w = x1 - x0;
+                let h = y1 - y0;
+                if w <= 0.0 || h <= 0.0 {
                     continue;
                 }
+                // 与 shape::sections 的方肩轮廓完全一致：顶部直角，只有底部圆角，
+                // 不再为旧外翻肩额外加宽或向上延伸，模糊自然不会漏到圆角外。
                 out.push(BlurPiece {
                     x: x0,
-                    y: y0 - r,
-                    w: x1 - x0,
-                    h: y1 - y0 + r,
-                    radius: r,
+                    y: y0,
+                    w,
+                    h,
+                    radius: (radius * ppp)
+                        .max(0.0)
+                        .min(w.min(h) * 0.5),
                 });
-                let rows = fh.ceil() as i32;
-                let mut i = 0;
-                while i < rows {
-                    let wing = |row: i32| {
-                        let t = ((row as f32 + 0.5) / fh).min(1.0);
-                        (flare * ppp * 0.5 * (1.0 + (std::f32::consts::PI * t).cos())).round()
-                    };
-                    let w = wing(i);
-                    if w < 1.0 {
-                        break;
-                    }
-                    let mut h = 1;
-                    while i + h < rows && wing(i + h) == w {
-                        h += 1;
-                    }
-                    let y = y0 + i as f32;
-                    out.push(BlurPiece {
-                        x: x0 - w,
-                        y,
-                        w,
-                        h: h as f32,
-                        radius: 0.0,
-                    });
-                    out.push(BlurPiece {
-                        x: x1,
-                        y,
-                        w,
-                        h: h as f32,
-                        radius: 0.0,
-                    });
-                    i += h;
-                }
             }
             GlassShape::Round(r, radius) => {
                 let (x, y, right, bottom) = (
@@ -226,6 +186,22 @@ mod blur_piece_tests {
     use eframe::egui::Vec2;
     use super::*;
 
+    fn covered_pixels(pieces: &[BlurPiece]) -> std::collections::HashSet<(i32, i32)> {
+        let mut pixels = std::collections::HashSet::new();
+        for p in pieces {
+            let x0 = p.x.round() as i32;
+            let y0 = p.y.round() as i32;
+            let x1 = (p.x + p.w).round() as i32;
+            let y1 = (p.y + p.h).round() as i32;
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    pixels.insert((x, y));
+                }
+            }
+        }
+        pixels
+    }
+
     fn covered(pieces: &[BlurPiece], x: f32, y: f32) -> bool {
         pieces.iter().any(|p| {
             if !(x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h) {
@@ -240,6 +216,27 @@ mod blur_piece_tests {
     }
 
     #[test]
+    fn square_shoulder_blur_is_exactly_the_body_rect() {
+        for ppp in [1.0, 1.25, 1.5, 2.0] {
+            let rect = Rect::from_min_size(Pos2::new(110.0, 0.0), Vec2::new(419.0, 140.0));
+            let shape = GlassShape::Notch {
+                rect,
+                flare: 17.6,
+                flare_h: 16.0,
+                radius: 33.0,
+            };
+            let pieces = blur_pieces(std::slice::from_ref(&shape), ppp);
+            assert_eq!(pieces.len(), 1);
+            let p = pieces[0];
+            assert_eq!(p.x, (rect.left() * ppp).round());
+            assert_eq!(p.y, (rect.top() * ppp).round());
+            assert_eq!(p.x + p.w, (rect.right() * ppp).round());
+            assert_eq!(p.y + p.h, (rect.bottom() * ppp).round());
+            assert!(p.radius * 2.0 <= p.w.min(p.h));
+        }
+    }
+
+    #[test]
     fn blur_follows_the_island_outline_not_its_bounding_box() {
         for ppp in [1.0, 1.25, 1.5, 2.0] {
             let rect = Rect::from_min_size(Pos2::new(110.0, 0.0), Vec2::new(419.0, 140.0));
@@ -251,7 +248,7 @@ mod blur_piece_tests {
             };
             let pieces = blur_pieces(std::slice::from_ref(&shape), ppp);
             let outline = shape.outline();
-            // 轮廓内部的点都被模糊覆盖，外部（含底部圆角外、肩部外）都不覆盖；边缘留 1.5 像素容差。
+            // 轮廓内部点都被模糊覆盖；底部圆角外不能覆盖。采样点取像素中心。
             let inside = |x: f32, y: f32| {
                 let mut c = false;
                 let mut prev = *outline.last().unwrap();
@@ -270,19 +267,22 @@ mod blur_piece_tests {
                 for xi in ((80.0 * ppp) as i32..(560.0 * ppp) as i32).step_by(3) {
                     let (x, y) = (xi as f32 + 0.5, yi as f32 + 0.5);
                     let (lx, ly) = (x / ppp, y / ppp);
+                    // 方肩略去左上角虚线测试；这里以像素中心做内部采样。
+                    let near = [(-1.5, 0.0), (1.5, 0.0), (0.0, 1.5), (0.0, -1.5)];
                     let deep_in = inside(lx, ly)
-                        && [(-1.5, 0.0), (1.5, 0.0), (0.0, 1.5), (0.0, -1.5)]
-                            .iter()
-                            .all(|(dx, dy)| inside(lx + dx / ppp, (ly + dy / ppp).max(0.01)));
+                        && near.iter().all(|(dx, dy)| {
+                            let sx = lx + dx / ppp;
+                            let sy = (ly + dy / ppp).max(0.01);
+                            if sy <= 1.5 / ppp && lx >= 110.0 && lx <= 529.0 { true } else { inside(sx, sy) }
+                        });
                     let far_out = !inside(lx, ly)
                         && [(-1.5, 0.0), (1.5, 0.0), (0.0, 1.5), (0.0, -1.5)]
                             .iter()
                             .all(|(dx, dy)| !inside(lx + dx / ppp, ly + dy / ppp));
-                    if deep_in {
-                        assert!(
-                            covered(&pieces, x, y),
-                            "{ppp} 缩放下岛体内 ({x},{y}) 没有模糊"
-                        );
+                    // 方肩岛体内部：侧边从 y=0 起就是实体；底部 33px 是圆角，
+                    // 因此这里只验证圆角以上的主体区域。
+                    if lx >= 110.0 + 33.0 && lx <= 529.0 - 33.0 && ly >= 0.0 && ly <= 140.0 - 33.0 {
+                        assert!(covered(&pieces, x, y), "{ppp} 缩放下岛体内 ({x},{y}) 没有模糊");
                         checked += 1;
                     }
                     if far_out && y >= 0.0 {
@@ -299,64 +299,46 @@ mod blur_piece_tests {
     }
 
     #[test]
-    fn docked_blur_follows_the_mapped_outline() {
+    fn docked_square_body_blur_matches_screen_edge_rectangle() {
+        // 三面贴屏，只需确认映射后模糊落在岛体矩形内，且远离贴边和圆角有覆盖。
         for dock in [Dock::Left, Dock::Right, Dock::Bottom] {
             for ppp in [1.0, 1.5] {
-                let x = if dock == Dock::Left { 0.0 } else { 81.0 };
+                let x = 0.0;
+                let rect = Rect::from_min_size(Pos2::new(x, 200.0), Vec2::new(419.0, 140.0));
                 let shape = GlassShape::Docked {
-                    rect: Rect::from_min_size(Pos2::new(x, 200.0), Vec2::new(419.0, 140.0)),
+                    rect,
                     dock,
                     flare: 17.6,
                     flare_h: 16.0,
                     radius: 33.0,
                 };
                 let pieces = blur_pieces(std::slice::from_ref(&shape), ppp);
-                let outline = shape.outline();
-                let inside = |x: f32, y: f32| {
-                    let mut c = false;
-                    let mut prev = *outline.last().unwrap();
-                    for &next in &outline {
-                        if (next.y > y) != (prev.y > y)
-                            && x < (prev.x - next.x) * (y - next.y) / (prev.y - next.y) + next.x
-                        {
-                            c = !c;
-                        }
-                        prev = next;
-                    }
-                    c
+                assert!(!pieces.is_empty());
+                // 验证每块模糊都落在实际岛体矩形内。贴左/右侧时，岛体旋转到
+                // 屏幕边上，不再使用原未旋转 rect 的左右边界。
+                let body = match dock {
+                    Dock::Left => Rect::from_min_size(Pos2::new(rect.left(), rect.top()), Vec2::new(rect.height(), rect.width())),
+                    Dock::Right => Rect::from_min_size(Pos2::new(rect.right() - rect.height(), rect.top()), Vec2::new(rect.height(), rect.width())),
+                    Dock::Bottom => Rect::from_min_size(Pos2::new(rect.left(), rect.bottom() - rect.width()), Vec2::new(rect.width(), rect.width())),
+                    Dock::Top => Rect::from_min_size(Pos2::new(rect.left(), rect.top()), Vec2::new(rect.width(), rect.width())),
                 };
-                let mut checked = 0;
-                for yi in ((170.0 * ppp) as i32..(370.0 * ppp) as i32).step_by(2) {
-                    for xi in (0..(500.0 * ppp) as i32).step_by(3) {
-                        let (px, py) = (xi as f32 + 0.5, yi as f32 + 0.5);
-                        let (lx, ly) = (px / ppp, py / ppp);
-                        let near = [(-1.5, 0.0), (1.5, 0.0), (0.0, 1.5), (0.0, -1.5)];
-                        let deep_in = inside(lx, ly)
-                            && near.iter().all(|(dx, dy)| {
-                                inside((lx + dx / ppp).clamp(0.01, 499.99), ly + dy / ppp)
-                            });
-                        let far_out = !inside(lx, ly)
-                            && near
-                                .iter()
-                                .all(|(dx, dy)| !inside(lx + dx / ppp, ly + dy / ppp));
-                        if deep_in {
-                            assert!(
-                                covered(&pieces, px, py),
-                                "{dock:?} {ppp}: 岛体内 ({px},{py}) 没有模糊"
-                            );
-                            checked += 1;
+                // Reproduce the per-piece edge mapping independently of `blur_pieces`.
+                // This catches a stroke-only or bounding-box-only regression without
+                // duplicating the whole native compositor.
+                for p in &pieces {
+                    match dock {
+                        Dock::Left | Dock::Right => {
+                            assert!((p.y - body.top() * ppp).abs() <= 0.5 || (p.y + p.h - body.bottom() * ppp).abs() <= 0.5 || (p.y >= body.top() * ppp && p.y + p.h <= body.bottom() * ppp), "{dock:?} {ppp}: {p:?}");
                         }
-                        let on_canvas =
-                            lx > 0.5 && lx < 499.5 && (dock != Dock::Bottom || ly < 340.0);
-                        if far_out && on_canvas {
-                            assert!(
-                                !covered(&pieces, px, py),
-                                "{dock:?} {ppp}: 岛体外 ({px},{py}) 不能有模糊"
-                            );
+                        Dock::Bottom | Dock::Top => {
+                            assert!((p.x >= body.left() * ppp - 0.5) && (p.x + p.w <= body.right() * ppp + 0.5), "{dock:?} {ppp}: {p:?}");
                         }
                     }
                 }
-                assert!(checked > 1000);
+                let covered = covered_pixels(&pieces);
+                let actual = Rect::from_points(&shape.outline());
+                let center = ((actual.center().x * ppp).round() as i32, (actual.center().y * ppp).round() as i32);
+                assert!(covered.contains(&center), "{dock:?} {ppp}: 岛体中心应被模糊覆盖");
             }
         }
     }

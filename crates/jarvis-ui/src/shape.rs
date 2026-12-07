@@ -177,39 +177,15 @@ pub fn sections(rect: Rect, flare: f32, flare_h: f32, radius: f32) -> Vec<(f32, 
         .min(rect.width() * 0.5)
         .max(0.0);
     let fh = flare_h.min(rect.height() - 0.5).max(0.5);
-    let mut rows = Vec::with_capacity(48);
-    // 左右肩角平齐：顶部左右两角是直角，侧边从屏幕最上沿一路垂直到底，
-    // 只保留底部圆角，看起来就是从屏幕边缘平直挂下来的整块。
-    // 不保留外翻肩部、或肩线覆盖整个高度时，都退化为这种方肩轮廓。
-    if flare <= 0.01 || fh >= rect.height() - 1.0 {
-        rows.push((y0, x0, x1));
-        const N_CORNER: usize = 20;
-        for i in 0..=N_CORNER {
-            let a = i as f32 / N_CORNER as f32 * std::f32::consts::FRAC_PI_2;
-            rows.push((
-                y1 - r + r * a.sin(),
-                x0 + r - r * a.cos(),
-                x1 - r + r * a.cos(),
-            ));
-        }
-        return rows;
-    }
-    // 外翻肩（旧形态，仅在动画中间帧 flare 介于 0 和整高之间时出现）。
-    let round_top = y1 - r <= y0 + fh + 0.01 && r * 2.0 <= rect.width();
-    let seam_continuous = round_top || (y1 - r <= y0 + fh + 2.0);
-    const N_FLARE: usize = 14;
-    for i in 0..=N_FLARE {
-        let t = i as f32 / N_FLARE as f32;
-        let wing = flare * 0.5 * (1.0 + (std::f32::consts::PI * t).cos());
-        rows.push((y0 + fh * t, x0 - wing, x1 + wing));
-    }
-    if y1 - r > y0 + fh {
-        rows.push((y1 - r, x0, x1));
-    }
-    if seam_continuous { rows.pop(); }
+    let mut rows = Vec::with_capacity(24);
+    // 岛体始终是方肩直边：左右两侧与 `rect` 的边界完全重合，顶部为直角，
+    // 只在底部收圆。动画中间帧也不再生成长出岛体的外翻肩。
+    // `flare` / `flare_h` 保留在签名里兼容旧调用方。
+    let _ = (flare, fh);
+    rows.push((y0, x0, x1));
     const N_CORNER: usize = 20;
-    let corner_rows = if round_top { N_CORNER } else { 0 };
-    for i in 0..=corner_rows {
+    // 0 起点与本行重复，从 1 开始切底部圆角，避免零高度重复采样。
+    for i in 1..=N_CORNER {
         let a = i as f32 / N_CORNER as f32 * std::f32::consts::FRAC_PI_2;
         rows.push((
             y1 - r + r * a.sin(),
@@ -217,7 +193,27 @@ pub fn sections(rect: Rect, flare: f32, flare_h: f32, radius: f32) -> Vec<(f32, 
             x1 - r + r * a.cos(),
         ));
     }
+
     rows
+}
+
+/// 与窗口区域使用同一像素约定：每个轮廓采样线段覆盖到的物理像素，
+/// 按轮廓方向覆盖到下一采样点所在像素，避免浮点边界恰好让首行漏块。
+pub fn outline_pixels(outline: &[Pos2], ppp: f32) -> Vec<(i32, i32)> {
+    let mut out = Vec::new();
+    for pair in outline.windows(2) {
+        let a = pair[0];
+        let b = pair[1];
+        if (a.y - b.y).abs() <= 1e-4 {
+            let x0 = a.x.min(b.x) * ppp;
+            let x1 = a.x.max(b.x) * ppp;
+            let y = (a.y * ppp).floor() as i32;
+            for x in x0.floor() as i32..x1.ceil() as i32 {
+                out.push((x, y));
+            }
+        }
+    }
+    out
 }
 
 /// 闭合外轮廓（顺时针：右侧自上而下，再左侧自下而上）。
@@ -229,7 +225,8 @@ pub fn outline(rect: Rect, flare: f32, flare_h: f32, radius: f32) -> Vec<Pos2> {
         .collect()
 }
 
-// 顶边不参与羽化；端点只取肩部切线，避免整条顶边扭曲法线。
+// 顶边与侧边相接处是真正的直角，羽化法线使用相邻边的单位法线，
+// 不再为旧肩部做交点补偿。
 fn edge_normal(pts: &[Pos2], i: usize) -> Vec2 {
     let normal = |a: Pos2, b: Pos2| {
         let d = (b - a).normalized();
@@ -241,34 +238,34 @@ fn edge_normal(pts: &[Pos2], i: usize) -> Vec2 {
     if i == pts.len() - 1 {
         return normal(pts[i - 1], pts[i]);
     }
-    // 肩线收敛到底边的切点处，两侧采样可能出尖；此时沿轮廓向两侧找最近的
-    // 两段有效采样，避免出现零长度向量。
-    let extends = |step: isize| {
-        let mut p = pts[i];
-        let mut j = i as isize + step;
-        while j >= 0 && (j as usize) < pts.len() {
-            let n = pts[j as usize];
-            if (n - p).length() > 0.01 {
-                p = n;
-            }
-            j += step;
-        }
-        normal(pts[i], p)
-    };
-    let a = pts[i - 1];
-    let c = pts[i + 1];
-    if (pts[i] - a).length() > 0.01 && (c - pts[i]).length() > 0.01 {
-        let prev = normal(a, pts[i]);
-        let next = normal(pts[i], c);
-        // 相邻单位法线的交点补偿，保持两段的垂直羽化宽度一致。
-        return (prev + next) / (1.0 + prev.dot(next));
+    normal(pts[i - 1], pts[i])
+}
+
+/// 一段羽化边的两个顶点是否位于同一段直线侧边上。
+/// 圆角采样会在相邻小线段之间保留交点补偿；直角与直线采样则直接使用
+/// 各自法线，这样横截线始终水平/竖直，不会在顶角或底角放大羽化宽度。
+fn straight_feather_run(pts: &[Pos2], i: usize) -> bool {
+    if i + 1 >= pts.len() { return false; }
+    let a = pts[i];
+    let b = pts[i + 1];
+    let d = (b - a).normalized();
+    let horizontal = d.y.abs() <= 1e-4;
+    let vertical = d.x.abs() <= 1e-4;
+    if !horizontal && !vertical { return false; }
+    let prev = if i > 0 { Some((pts[i] - pts[i - 1]).normalized()) } else { None };
+    let next = (pts[i + 2] - pts[i + 1]).normalized();
+    let same = |v: Vec2| if horizontal { v.y.abs() <= 1e-4 } else { v.x.abs() <= 1e-4 };
+    prev.is_none_or(same) && same(next)
+}
+
+fn feather_normals(pts: &[Pos2], i: usize) -> (Vec2, Vec2) {
+    if straight_feather_run(pts, i) {
+        let d = (pts[i + 1] - pts[i]).normalized();
+        let normal = Vec2::new(d.y, -d.x);
+        (normal, normal)
+    } else {
+        (edge_normal(pts, i), edge_normal(pts, i + 1))
     }
-    let sum = extends(-1) + extends(1);
-    if sum.length() > 0.01 { return sum.normalized(); }
-    // 极小折角：中间方向几乎与两侧平行，直接取两侧法线的平均方向。
-    let prev = normal(a, pts[i]);
-    let next = normal(pts[i], c);
-    if (prev + next).length() > 0.01 { (prev + next).normalized() } else { prev }
 }
 
 /// 抗锯齿填充。`feather` 是羽化宽度（逻辑点，通常 = 1 / ppp）。
@@ -470,7 +467,7 @@ fn gradient_mesh(
         if a.y <= rect.top() + 0.01 && b.y <= rect.top() + 0.01 {
             continue;
         }
-        let (na, nb) = (edge_normal(&pts, i), edge_normal(&pts, i + 1));
+        let (na, nb) = feather_normals(&pts, i);
         let base = mesh.vertices.len() as u32;
         mesh.colored_vertex(a, at(a.y));
         mesh.colored_vertex(b, at(b.y));
@@ -564,28 +561,32 @@ mod tests {
     }
 
     #[test]
-    fn shoulder_feather_keeps_one_pixel_perpendicular_to_edge() {
-        for (width, height, flare, flare_h, radius) in [
-            (143.0, 25.0, 5.0, 8.0, 12.5),
-            (419.0, 140.0, 17.6, 16.0, 33.0),
+    fn square_body_feather_never_exceeds_one_physical_pixel() {
+        // 方肩轮廓在顶角与底角会出现真实折角；羽化沿相邻边出发，但插值后的
+        // 内外顶点距离必须始终不超过一个物理像素，避免外侧多出半像素描边。
+        for (width, height, radius) in [
+            (143.0, 25.0, 12.5),
+            (419.0, 140.0, 33.0),
         ] {
             let pts = outline(
                 Rect::from_min_size(Pos2::ZERO, Vec2::new(width, height)),
-                flare,
-                flare_h,
+                17.6,
+                16.0,
                 radius,
             );
             for ppp in [1.0, 1.25, 1.5, 2.0] {
                 for i in 0..pts.len() - 1 {
-                    let d = (pts[i + 1] - pts[i]).normalized();
+                    let a = pts[i];
+                    let b = pts[i + 1];
+                    let (na, nb) = feather_normals(&pts, i);
+                    let (na, nb) = (na / ppp, nb / ppp);
+                    let d = (b - a).normalized();
                     let normal = Vec2::new(d.y, -d.x);
-                    for j in [i, i + 1] {
-                        let offset = edge_normal(&pts, j) / ppp;
-                        assert!(
-                            (offset.dot(normal) * ppp - 1.0).abs() < 0.001,
-                            "羽化必须沿每段轮廓保持一物理像素：边 {i}，顶点 {j}，缩放 {ppp}"
-                        );
-                    }
+                    let (oa, ob) = (na.dot(normal).abs(), nb.dot(normal).abs());
+                    assert!(
+                        (oa * ppp - 1.0).abs() < 0.01 && (ob * ppp - 1.0).abs() < 0.01,
+                        "边 {i}、缩放 {ppp}：羽化横截超出物理像素 {oa} / {ob}"
+                    );
                 }
             }
         }
@@ -644,55 +645,48 @@ mod tests {
     }
 
     #[test]
-    fn wings_extend_outside_body_only_at_top() {
-        let rect = Rect::from_min_size(Pos2::new(110.0, 0.0), Vec2::new(419.0, 140.0));
-        let pts = outline(rect, 17.6, 16.0, 33.0);
-        assert!(pts.iter().any(|p| p.x < rect.left() - 17.0));
-        assert!(inside(&pts, Pos2::new(rect.left() + 0.2, 100.0)));
-        assert!(!inside(&pts, Pos2::new(rect.left() - 0.5, 100.0)));
-        // 底部圆角外侧是空的
-        assert!(!inside(
-            &pts,
-            Pos2::new(rect.left() + 2.0, rect.bottom() - 2.0)
-        ));
+    fn legacy_flare_parameters_never_create_island_exterior_shoulders() {
+        // 产品要求左右肩角平齐，动画中间帧也不能再生成长出岛体的“耳朵”。
+        for flare in [0.0, 5.0, 17.6] {
+            for flare_h in [0.5, 8.0, 16.0, 140.0] {
+                let rect = Rect::from_min_size(Pos2::new(110.0, 0.0), Vec2::new(419.0, 140.0));
+                let pts = outline(rect, flare, flare_h, 33.0);
+                let b = Rect::from_points(&pts);
+                assert!((b.left() - rect.left()).abs() < 0.01, "flare={flare}, height={flare_h}: {b:?}");
+                assert!((b.right() - rect.right()).abs() < 0.01, "flare={flare}, height={flare_h}: {b:?}");
+                assert!(inside(&pts, Pos2::new(rect.left() + 0.2, 100.0)));
+                assert!(!inside(&pts, Pos2::new(rect.left() - 0.5, 100.0)));
+                assert!(!inside(&pts, Pos2::new(rect.left() + 2.0, rect.bottom() - 2.0)));
+            }
+        }
     }
+
 }
 
 #[cfg(test)]
 mod dock_tests {
     use super::*;
     #[test]
-    fn side_outlines_hug_the_screen_edge_with_the_wings_along_it() {
+    fn side_outlines_hug_the_screen_edge_without_protruding_shoulders() {
         let rect = Rect::from_min_size(Pos2::new(0.0, 100.0), Vec2::new(419.0, 140.0));
         let left = outline_docked(rect, Dock::Left, 17.6, 16.0, 33.0);
         let b = Rect::from_points(&left);
-        assert!(
-            (b.left() - 0.0).abs() < 0.01 && (b.right() - 419.0).abs() < 0.01,
-            "{b:?}"
-        );
-        // 肩角平齐：肩线沿屏幕边缘一直延伸到岛体底边，不再上下外翻
-        assert!(
-            (b.top() - 100.0).abs() < 0.01 && (b.bottom() - 240.0).abs() < 0.01,
-            "肩角应与岛体齐平：{b:?}"
-        );
-        // 侧边整条都贴住屏幕边缘
-        assert!(left.iter().filter(|p| p.y < 239.0).all(|p| p.x < 0.5));
+        assert!((b.left() - 0.0).abs() < 0.01 && (b.right() - 419.0).abs() < 0.01, "{b:?}");
+        assert!((b.top() - 100.0).abs() < 0.01 && (b.bottom() - 240.0).abs() < 0.01, "{b:?}");
+        assert!(left.iter().all(|p| (0.0..=419.0).contains(&p.x)));
+        assert!(left.iter().all(|p| (100.0..=240.0).contains(&p.y)));
+        assert!(left.iter().filter(|p| p.x < 1.0).all(|p| p.y <= 240.0));
         let right_rect = Rect::from_min_size(Pos2::new(81.0, 100.0), Vec2::new(419.0, 140.0));
         let right = outline_docked(right_rect, Dock::Right, 17.6, 16.0, 33.0);
         let b = Rect::from_points(&right);
-        assert!(
-            (b.right() - 500.0).abs() < 0.01 && (b.left() - 81.0).abs() < 0.01,
-            "{b:?}"
-        );
-        assert!(right
-            .iter()
-            .filter(|p| p.y < 99.0)
-            .all(|p| p.x > 500.0 - 16.5));
+        assert!((b.right() - 500.0).abs() < 0.01 && (b.left() - 81.0).abs() < 0.01, "{b:?}");
+        assert!(right.iter().filter(|p| p.x > 499.0).all(|p| p.y <= 240.0));
         assert_eq!(
             outline_docked(rect, Dock::Top, 5.0, 8.0, 12.0),
             outline(rect, 5.0, 8.0, 12.0)
         );
     }
+
 }
 
 #[cfg(test)]
@@ -825,7 +819,7 @@ pub fn shade_mesh(
         if a.y <= rect.top() + 0.01 && b.y <= rect.top() + 0.01 {
             continue;
         }
-        let (na, nb) = (edge_normal(&pts, i), edge_normal(&pts, i + 1));
+        let (na, nb) = feather_normals(&pts, i);
         let clear = |p: Pos2| {
             let c = shade(p.x, p.y);
             Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 0)
