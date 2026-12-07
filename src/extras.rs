@@ -74,6 +74,8 @@ impl Alert {
     pub(crate) fn display_title(&self)->&str {
         match self.source {
             AlertSource::Internal | AlertSource::MailCode(..)=>App::notification_title(&self.title),
+            // 平台聊天通知的 title 是群名/会话名，不是应用名。
+            AlertSource::Messenger(_) if self.notification.is_some()=>&self.title,
             AlertSource::Messenger(client)=>messenger_display_name(client),
             _=>&self.title,
         }
@@ -476,9 +478,12 @@ impl App {
     }
     pub(crate) fn bluetooth_alert(&mut self, device: &crate::bt::Device, connected: bool) {
         if !self.settings.bluetooth_notifications { return; }
+        // 聊天消息优先展示；设备变化仍进入队列，横幅结束后再提示。
+        let chat_visible=self.notice.as_ref().is_some_and(|a|a.notification.is_some()&&a.messenger().is_some());
         if connected && device.kind.is_audio() {
             self.alerts.retain(|a|a.title!="系统音量");
-            if self.notice.as_ref().is_some_and(|a|a.title=="系统音量") {self.notice=None;}
+            // 连接耳机常伴随一次音量 HUD；语音通话/聊天期间不要清掉消息横幅。
+            if !chat_visible && self.notice.as_ref().is_some_and(|a|a.title=="系统音量") {self.notice=None;}
         }
         let a = Alert {
             source: AlertSource::Internal,
@@ -647,9 +652,15 @@ impl App {
         // 身份进入统一提醒，但点击只打开应用，避免落到错误会话。
         let mac_notification_center = event.source_id=="macos.usernoted";
         let app_enabled=if let Some(client)=client {
-            match client {
-                crate::app::Messenger::Qq=>self.settings.notifications && self.settings.read_notifications,
-                other=>self.settings.notifications && other.enabled(&self.settings),
+            if mac_notification_center {
+                // 桥接器只投递已识别的聊天应用；不能让 Windows 应用注册表
+                // 干扰 Notification Center 的首条消息。
+                self.settings.notifications && client.enabled(&self.settings)
+            } else {
+                match client {
+                    crate::app::Messenger::Qq=>self.settings.notifications && self.settings.read_notifications,
+                    other=>self.settings.notifications && other.enabled(&self.settings),
+                }
             }
         } else if mac_notification_center {
             self.settings.notifications && self.settings.wechat_notifications
@@ -669,7 +680,12 @@ impl App {
         if let Some(unread)=unread{self.mark_messenger(unread.source,0,0);}
         self.notification_bell_at=self.t;
         self.notification_bell_until=self.t+4.5;
-        let source=if mac_notification_center{AlertSource::External(accepted.app_id.clone())}else{AlertSource::External(accepted.app_id.clone())};
+        // macOS Notification Center 作为桥接源，同时对已识别的聊天应用
+        // 保持 Messenger 身份，让微信气泡、群名和正文进入同一条横幅。
+        let source=match client {
+            Some(client) if mac_notification_center => AlertSource::Messenger(client),
+            _ => AlertSource::External(accepted.app_id.clone()),
+        };
         let alert_at=self.t;
         let notification=Some(accepted.clone());
         self.enqueue_alert(Alert{
@@ -684,6 +700,10 @@ impl App {
             unread,
             notification,
         },false);
+        // 启动首帧只排了铃铛时，MAC 真实聊天横幅应立即占岛。
+        if mac_notification_center && client.is_some() && self.notice.is_none() {
+            self.notice=self.alerts.pop_front();
+        }
     }
     pub fn receive_notification(&mut self, app:String, id:String, body:String){
         self.receive_notification_from(app,id,body,None);
@@ -718,8 +738,9 @@ impl App {
         self.notification_bell_at=self.t;self.notification_bell_until=self.t+4.5;
     }
     pub(crate) fn tick_alerts(&mut self) {
-        self.pending_messengers.retain(|u|u.source.enabled(&self.settings) && (u.source.adapter().capture!=crate::messenger::Capture::SystemToast
-            || self.notification_apps.items.iter().any(|(key,_,on)|key==u.source.adapter().notification_id && *on)));
+        // Hub 已执行应用开关和正文保护；SystemToast 不能因 Windows 专属
+        // 应用注册表缺失而被清掉（macOS Notification Center 同样用它）。
+        self.pending_messengers.retain(|u|u.source.enabled(&self.settings));
         let allowed=|a:&Alert|match &a.source {
             AlertSource::Internal=>!self.fullscreen_hidden || a.health().is_none(),
             AlertSource::MailCode(..)=>!self.fullscreen_hidden,
@@ -736,7 +757,9 @@ impl App {
         }
         if !self.settings.notification_preview {
             for a in self.alerts.iter_mut().chain(self.notice.iter_mut()).chain(self.hud_notice.iter_mut()) {
-                if matches!(&a.source,AlertSource::External(_)){a.body=crate::tr!("收到新通知 · 内容已隐藏", "New notification · Preview hidden").into();}
+                // 预览限制已在 Hub 摄入时执行；再次按 External 改写会破坏
+                // 已识别的聊天消息，因此只处理没有 Hub 记录的旧通道。
+                if matches!(&a.source,AlertSource::External(_)) && a.notification.is_none(){a.body=crate::tr!("收到新通知 · 内容已隐藏", "New notification · Preview hidden").into();}
             }
         }
         if self
@@ -784,7 +807,11 @@ impl App {
             nc.centered_text(44.0,14.0,a.display_title(),11.0,W::Semibold,theme::WHITE,H::Left);
             nc.centered_text(44.0,30.0,&nc.fit(&a.display_body(),10.5,W::Regular,154.0),10.5,W::Regular,theme::GRAY,H::Left);
             if notice_button(&nc,206.0,12.0,52.0,crate::tr!("查看", "View"),"messenger-view"){
-                _cmds.push(Cmd::ViewMessenger(a.unread.unwrap_or_else(||self.latest_unread(source))));
+                if let Some(notification)=a.notification.as_ref().filter(|notice|notice.accepted && notice.target.as_deref().is_some_and(|target|target.starts_with("bundle:"))) {
+                    _cmds.push(Cmd::OpenNotificationBundle(notification.target.as_deref().unwrap().trim_start_matches("bundle:").into(),a.title.clone()));
+                } else {
+                    _cmds.push(Cmd::ViewMessenger(a.unread.unwrap_or_else(||self.latest_unread(source))));
+                }
             }
             if notice_button(&nc,265.0,12.0,52.0,crate::tr!("关闭", "Dismiss"),"messenger-dismiss"){
                 if source.adapter().dismiss_unread{if let Some(unread)=a.unread{self.discard_unread(unread);}}

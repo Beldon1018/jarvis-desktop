@@ -22,6 +22,8 @@ pub(crate) struct AcceptedNotification {
     pub target: Option<String>,
     #[allow(dead_code)]
     pub process_id: Option<u32>,
+    /// 只有进入统一 Hub 的记录才允许触发平台点击副作用。
+    pub accepted: bool,
     pub alert_at: f64,
 }
 
@@ -92,6 +94,7 @@ impl NotificationHub {
             open_conversation_on_click: event.open_conversation_on_click && event.target.is_some(),
             target: event.target.map(|value| sanitize(&value, 512)),
             process_id: event.process_id,
+            accepted: true,
             alert_at: 0.0,
         })
     }

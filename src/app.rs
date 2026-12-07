@@ -3340,7 +3340,7 @@ impl App {
             let name=if u.unidentified(){crate::tr!("{} · 账号未确认", "{} · Account unconfirmed";u.source.name())}
                 else{match self.unread_tag(i){Some(n)=>crate::tr!("{} · 账号 {n}", "{} · Account {n}";u.source.name()),None=>u.source.name().to_string()}};
             let button=inner.hit(0.0,cy-slot/2.0,UNREAD_W,slot,self.unread_id(i)).on_hover_text(crate::tr!("查看{name}", "Open {name}";));
-            if button.clicked(){cmds.push(Cmd::ViewMessenger(u));}
+            if button.clicked(){self.open_messenger_or_platform(u,cmds);}
         }
         let health=self.health_badges();
         let health_offset=self.pending_messengers.len();
@@ -3362,6 +3362,19 @@ impl App {
         }
     }
 
+    /// macOS 通知已有真实 bundle 目标时直接激活客户端；Windows 仍走账号窗口链路。
+    fn open_messenger_or_platform(&mut self,unread:Unread,cmds:&mut Vec<Cmd>){
+        if let Some(notification)=self.notice.as_ref().and_then(|a|a.notification.as_ref())
+            .filter(|notice|notice.accepted && notice.target.as_deref().is_some_and(|target|target.starts_with("bundle:")) && notice.app_id.eq_ignore_ascii_case(unread.source.adapter().notification_id)) {
+            if let Some(bundle)=notification.target.as_deref().and_then(|target|target.strip_prefix("bundle:")) {
+                cmds.push(Cmd::OpenNotificationBundle(bundle.into(),unread.source.name().into()));
+            } else {
+                cmds.push(Cmd::OpenNotificationApp(notification.app_id.clone()));
+            }
+            return;
+        }
+        cmds.push(Cmd::ViewMessenger(unread));
+    }
     /// 收起时的未读入口：每个来源一个图标加小红点（同一来源多个账号合成一个）。只有一条时点它直接跳转，多条时展开面板挑选。
     fn draw_unread_stack(&mut self,c:&Card,horizontal:bool,cmds:&mut Vec<Cmd>){
         let sources=self.unread_sources();
@@ -3386,7 +3399,7 @@ impl App {
         if count==1 {
             let u=self.pending_messengers[0];
             let button=c.hit(0.0,0.0,w,h,u.source.name()).on_hover_text(crate::tr!("查看{}", "Open {}";u.source.name()));
-            if button.clicked(){cmds.push(Cmd::ViewMessenger(u));}
+            if button.clicked(){self.open_messenger_or_platform(u,cmds);}
         }else if count>1 {
             let button=c.hit(0.0,0.0,w,h,"messenger-stack").on_hover_text(crate::tr!("{count} 条未读 · 展开挑选", "Unread: {count} · Expand to choose";));
             if button.clicked(){self.reveal_unread();}

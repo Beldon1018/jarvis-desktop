@@ -12560,6 +12560,99 @@ fn platform_notification_enters_the_shared_hub_and_keeps_click_target() {
 }
 
 #[test]
+fn mac_notification_center_message_uses_wechat_banner_and_icon() {
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = H::new();
+    h.app.settings.notifications = true;
+    h.app.settings.wechat_notifications = true;
+    h.app.settings.notification_preview = true;
+    let event = jarvis_platform::notification::NotificationEvent::chat(
+        "macos.usernoted", "WeChat", "微信",
+    )
+    .with_preview("雾里云java5群", "墨竹笙箫: 500", 1_000)
+    .with_target(419, "bundle:com.tencent.xinWeChat");
+    h.app.receive_platform_notification(event);
+    h.frame(vec![]);
+    let alert = h.app.notice.as_ref().expect("微信消息应显示在岛面");
+    assert_eq!(alert.messenger(), Some(crate::app::Messenger::Wechat));
+    assert_eq!(alert.source, crate::extras::AlertSource::Messenger(crate::app::Messenger::Wechat));
+    let texts = h.shapes.iter().filter_map(|shape| match &shape.shape {
+        egui::Shape::Text(text) => Some(text.galley.text().to_owned()), _ => None,
+    }).collect::<Vec<_>>();
+    assert!(texts.iter().any(|text| text.contains("雾里云java5群")), "应显示群名：{texts:#?}");
+    assert!(texts.iter().any(|text| text.contains("墨竹笙箫: 500")), "应显示真实发送人与正文：{texts:#?}");
+    h.app.notice = None;
+    h.app.hud_notice = None;
+    h.frame(vec![]);
+    assert!(h.shapes.iter().all(|shape| !matches!(&shape.shape,
+        egui::Shape::Text(text) if text.galley.text()=="雾里云java5群")), "关闭后不能残留通用消息横幅");
+}
+
+#[test]
+fn mac_notification_center_wechat_preview_hidden_keeps_group_title() {
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = H::new();
+    h.app.settings.notifications = true;
+    h.app.settings.wechat_notifications = true;
+    h.app.settings.notification_preview = false;
+    let event = jarvis_platform::notification::NotificationEvent::chat(
+        "macos.usernoted", "WeChat", "微信",
+    )
+    .with_preview("陌游", "1", 2_000)
+    .with_target(416, "bundle:com.tencent.xinWeChat");
+    h.app.receive_platform_notification(event);
+    let alert = h.app.notice.as_ref().expect("隐藏正文时仍应显示新消息横幅");
+    assert_eq!(alert.messenger(), Some(crate::app::Messenger::Wechat));
+    assert_eq!(alert.title, "陌游");
+    assert!(alert.body.contains("内容已隐藏"));
+}
+
+#[test]
+fn mac_notification_center_wechat_prevents_bluetooth_hud_takeover() {
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = H::new();
+    h.app.settings.notifications = true;
+    h.app.settings.wechat_notifications = true;
+    h.app.settings.notification_preview = true;
+    h.app.settings.bluetooth_notifications = true;
+    let event = jarvis_platform::notification::NotificationEvent::chat(
+        "macos.usernoted", "WeChat", "微信",
+    )
+    .with_preview("雾里云java5群", "墨竹笙箫: 500", 3_000)
+    .with_target(419, "bundle:com.tencent.xinWeChat");
+    h.app.receive_platform_notification(event);
+    h.app.bluetooth_alert(&crate::bt::Device {
+        id: "airpods".into(), name: "AirPods Pro".into(), battery: Some(20),
+        kind: crate::bt::DeviceKind::EarbudsStem, ..Default::default()
+    }, false);
+    h.frame(vec![]);
+    let alert = h.app.notice.as_ref().expect("微信横幅应保持可见");
+    assert_eq!(alert.messenger(), Some(crate::app::Messenger::Wechat));
+    assert_eq!(alert.title, "雾里云java5群");
+    assert!(h.app.alerts.iter().any(|a| a.title == "蓝牙设备"), "蓝牙提示不应丢失，应排队");
+}
+
+#[test]
+fn mac_notification_center_same_group_consecutive_messages_are_both_shown() {
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = H::new();
+    h.app.settings.notifications = true;
+    h.app.settings.wechat_notifications = true;
+    h.app.settings.notification_preview = true;
+    for (id, sender, text, at) in [(420, "墨竹笙箫", "500", 4_000), (421, "墨倾", "600", 6_000)] {
+        let event = jarvis_platform::notification::NotificationEvent::chat(
+            "macos.usernoted", "WeChat", "微信",
+        )
+        .with_preview("雾里云java5群", format!("{sender}: {text}"), at)
+        .with_target(id, "bundle:com.tencent.xinWeChat");
+        h.app.receive_platform_notification(event);
+    }
+    let visible = h.app.notice.as_ref().expect("首条消息应可见");
+    assert_eq!(visible.body, "墨竹笙箫: 500");
+    assert!(h.app.alerts.iter().any(|a| a.body == "墨倾: 600"), "同群第二条不能被应用级去重吞掉");
+}
+
+#[test]
 fn mac_notification_center_message_keeps_real_group_sender_and_text() {
     let mut h = H::new();
     h.app.settings.notifications = true;
