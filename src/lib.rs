@@ -52,6 +52,7 @@ pub mod side_dock;
 mod task_picker;
 pub mod model;
 pub mod locale;
+pub(crate) mod platform;
 pub mod renderer;
 #[cfg(all(windows, feature = "sdk-material"))]
 pub mod material;

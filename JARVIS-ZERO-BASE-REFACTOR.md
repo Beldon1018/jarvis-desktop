@@ -79,6 +79,9 @@
 - [x] 建立 `jarvis-features`
 - [ ] 按功能拆分音乐、专注、健康、置物架、待办、邮箱、日程、天气、性能、无线设备
 - [x] 从产品导航与设置中移除 AI Agent / 额度页面，并删除旧插件文档入口
+- [x] 设置页建立平台能力层，按实际支持情况隐藏 Windows 专属捕获、通知读取、聊天适配、Direct3D、自动避让和诊断入口
+- [x] 邮件、日历与天气凭据统一接入 Windows Credential Manager / macOS Keychain
+- [x] macOS 设置窗口改用 NSScreen 工作区与逻辑点坐标恢复
 - [x] 删除 `legacy-tauri/`（源码归档到 `archive/legacy-tauri-source-20261206.tgz`）
 - [x] 删除 `spike/` 与 `docs/plugins/`（源码归档到 `archive/spike-source-20261206.tgz`）
 
@@ -130,3 +133,6 @@
 - 2026-12-06：Windows 适配器 `--target x86_64-pc-windows-msvc --tests` 交叉检查通过（未链接/未实机运行）
 - 2026-12-06：重新打包 Universal `Jarvis.app` / `Jarvis.dmg`，`codesign --verify --deep --strict` 与 `hdiutil verify` 通过；SHA-256 `e7fd9613161c07567cfb37c182801e149b67a30978325c7ccdc2e4a7c70f8be6`
 - 2026-12-06：发布包使用隔离数据目录启动成功，未覆盖用户正在运行的 `/Applications/Jarvis.app`
+- 2026-12-07：平台能力与设置窗口定向测试通过；`cargo check --bin jarvis` 通过
+- 2026-12-07：根库 `cargo test --lib` 通过，`1236 passed, 0 failed, 89 ignored`
+- 2026-12-07：隔离数据目录启动 `jarvis --settings` 运行 10 秒，Metal 后端初始化正常且无错误输出

@@ -1284,14 +1284,17 @@ fn stepper(c:&Card,right:f32,y:f32,value:egui::DragValue<'_>,id:&str)->(i32,egui
 }
 impl App {
     pub(crate) fn page_settings(&mut self,c:&Card) {
+        let platform=crate::platform::Platform::current();
+        let caps=platform.capabilities();
         let help=match self.settings_category{0=>crate::tr!("外观与系统", "Appearance and system"),1=>crate::tr!("调整喝水、久坐与提醒时段", "Hydration, stand-up alerts, and alert hours"),2=>crate::tr!("点击分钟数可直接输入，也可用加减微调", "Click a duration to type, or use + and −."),_=>crate::tr!("通知", "Notifications")};
         if self.settings_category!=1{c.text(44.0,44.0,help,10.5,W::Regular,theme::GRAY,H::Left);}
         let before=format!("{:?}",self.settings);
         self.settings_editing=false;
         match self.settings_category {
             0=>{
-                let choices=[(crate::tr!("吉祥物", "Mascot"),self.settings.pet),(crate::tr!("极简刘海", "Minimal Mode"),self.settings.minimal),(crate::tr!("系统提示", "System Alerts"),self.settings.system_hud),(crate::tr!("全屏隐藏", "Hide in Full Screen"),self.settings.hide_fullscreen)];
-                for (i,(name,on)) in choices.iter().enumerate(){let x=42.0+(i%2) as f32*169.0;let y=57.0+(i/2) as f32*27.0;let text=format!("{}  {}",name,if *on{crate::tr!("开", "On")}else{crate::tr!("关", "Off")});if setting_button(c,x,y,158.0,&text,*on,&format!("general-{i}")){match i{0=>self.set_pet(!self.settings.pet),1=>self.set_minimal(!self.settings.minimal),2=>self.settings.system_hud=!self.settings.system_hud,_=>self.settings.hide_fullscreen=!self.settings.hide_fullscreen}}}
+                let mut choices=vec![(crate::tr!("吉祥物", "Mascot"),self.settings.pet,0u8),(crate::tr!("极简刘海", "Minimal Mode"),self.settings.minimal,1),(crate::tr!("系统提示", "System Alerts"),self.settings.system_hud,2)];
+                if caps.fullscreen_detection{choices.push((crate::tr!("全屏隐藏", "Hide in Full Screen"),self.settings.hide_fullscreen,3));}
+                for (i,(name,on,action)) in choices.iter().enumerate(){let x=42.0+(i%2) as f32*169.0;let y=57.0+(i/2) as f32*27.0;let text=format!("{}  {}",name,if *on{crate::tr!("开", "On")}else{crate::tr!("关", "Off")});if setting_button(c,x,y,158.0,&text,*on,&format!("general-{i}")){match action{0=>self.set_pet(!self.settings.pet),1=>self.set_minimal(!self.settings.minimal),2=>self.settings.system_hud=!self.settings.system_hud,_=>self.settings.hide_fullscreen=!self.settings.hide_fullscreen}}}
                 c.text(42.0,116.0,crate::tr!("贾维斯收起时常驻；极简模式保留细线", "Minimal mode shows a thin line when collapsed."),10.5,W::Regular,theme::GRAY,H::Left);
             }
             1 if self.health_time=>self.health_time_page(c),
@@ -1356,12 +1359,14 @@ impl App {
             }
             _=>{
                 if setting_button(c,43.0,56.0,152.0,if self.settings.notifications{crate::tr!("提醒 · 开", "Alerts · On")}else{crate::tr!("提醒 · 关", "Alerts · Off")},self.settings.notifications,"set-notice"){self.settings.notifications=!self.settings.notifications;}
-                if setting_button(c,212.0,56.0,153.0,if self.settings.system_notify && self.settings.sound{crate::tr!("声音 · 开", "Sound · On")}else{crate::tr!("声音 · 关", "Sound · Off")},self.settings.system_notify && self.settings.sound,"set-sound"){
+                if caps.system_notifications && setting_button(c,212.0,56.0,153.0,if self.settings.system_notify && self.settings.sound{crate::tr!("声音 · 开", "Sound · On")}else{crate::tr!("声音 · 关", "Sound · Off")},self.settings.system_notify && self.settings.sound,"set-sound"){
                     self.settings.sound=!(self.settings.system_notify && self.settings.sound);
                     if self.settings.sound {self.settings.system_notify=true;}
                 }
-                if setting_button(c,43.0,84.0,152.0,if self.settings.read_notifications{crate::tr!("断开系统通知", "Disconnect Windows")}else{crate::tr!("连接系统通知", "Connect Windows")},self.settings.read_notifications,"set-listener"){self.pending.push(if self.settings.read_notifications{Cmd::DisconnectNotifications}else{Cmd::RequestNotifications});}
-                let status=c.fit(&self.listener_status,10.5,W::Regular,170.0);c.text(210.0,97.0,&status,10.5,W::Regular,theme::GRAY,H::Left);
+                if caps.notification_reader {
+                    if setting_button(c,43.0,84.0,152.0,if self.settings.read_notifications{crate::tr!("断开系统通知", "Disconnect")}else{crate::tr!("连接系统通知", "Connect")},self.settings.read_notifications,"set-listener"){self.pending.push(if self.settings.read_notifications{Cmd::DisconnectNotifications}else{Cmd::RequestNotifications});}
+                    let status=c.fit(&self.listener_status,10.5,W::Regular,170.0);c.text(210.0,97.0,&status,10.5,W::Regular,theme::GRAY,H::Left);
+                }
             }
         }
         if before!=format!("{:?}",self.settings){self.settings.save();}
@@ -1849,7 +1854,7 @@ fn wechat_shortcut_control(ui: &mut egui::Ui, value: &mut String) {
 fn mail_connection_choice(ui: &mut egui::Ui, id_salt: impl std::hash::Hash, use_windows_proxy: &mut bool) -> bool {
     let before = *use_windows_proxy;
     let direct = crate::tr!("直连（默认）", "Direct (default)");
-    let proxy = crate::tr!("使用 Windows 手动代理", "Use Windows manual proxy");
+    let proxy = crate::platform::Platform::current().system_proxy_label();
     settings_control_row(ui, crate::tr!("连接方式", "Connection"), 56.0, |ui| {
         egui::ComboBox::from_id_salt(id_salt).width(170.0)
             .selected_text(if before { proxy } else { direct })
@@ -2161,6 +2166,8 @@ impl App {
     }
     pub fn settings_ui(&mut self,ctx:&egui::Context,autostart:impl Into<crate::model::AutostartState>){
         let autostart=autostart.into();
+        let platform=crate::platform::Platform::current();
+        let caps=platform.capabilities();
         // 设置弹窗独立于页面的灰显区域。模块关掉后撤下弹窗，避免继续操作。
         if !self.module_on(crate::app::MAIL_PAGE) {self.mail.form.open=false;}
         if !self.module_on(crate::app::CALENDAR_PAGE) {self.calendar.form.dismiss_add_dialog();}
@@ -2594,62 +2601,70 @@ impl App {
                                 settings_control_row_right(ui,crate::tr!("日期常驻", "Show Date"),date_modes);
                             }
                         });
-                        settings_label(ui,crate::tr!("启动", "Startup"));
-                        settings_card(ui,|ui|{
-                            use crate::model::AutostartState;
-                            let enabled=autostart==AutostartState::On;
-                            let mut a=enabled;
-                            let hint=if autostart==AutostartState::DisabledByWindows {
-                                crate::tr!("Windows 已禁用此启动项。点击开关前往系统设置。", "Windows has disabled this startup entry. Use the switch to open Windows Settings.")
-                            }else{""};
-                            setting_row(ui,crate::tr!("开机启动", "Start with Windows"),hint,&mut a);
-                            if a!=enabled{self.pending.push(Cmd::SetAutostart(a));}
-                            ui.separator();
-                            setting_row(ui,crate::tr!("全屏时隐藏", "Hide in Full Screen"),crate::tr!("全屏隐藏贾维斯，健康提醒静默保留", "Hide Jarvis during full-screen activity. Health alerts stay quiet."),&mut self.settings.hide_fullscreen);
-                            ui.separator();
-                            #[cfg(windows)]
-                            let supported = crate::native::Window::capture_exclusion_supported();
-                            #[cfg(not(windows))]
-                            let supported = false;
-                            #[cfg(all(windows,feature="sdk-material"))]
-                            let material_forced = self.material_capture_forced;
-                            #[cfg(not(all(windows,feature="sdk-material")))]
-                            let material_forced = false;
-                            let mut enabled = self.settings.exclude_from_capture || material_forced;
-                            ui.add_enabled_ui(supported && !material_forced, |ui| {
-                                setting_row(ui, crate::tr!("在截图和录屏中隐藏贾维斯", "Hide Jarvis from Screen Capture"), crate::tr!("桌面上照常显示，支持的截图和录屏工具会略过贾维斯。", "Keep Jarvis on your desktop while hiding it from supported capture tools."), &mut enabled);
+                        if caps.autostart || caps.fullscreen_detection || caps.capture_exclusion {
+                            settings_label(ui,if caps.autostart{crate::tr!("启动", "Startup")}else{crate::tr!("窗口行为", "Window Behavior")});
+                            settings_card(ui,|ui|{
+                                if caps.autostart {
+                                    use crate::model::AutostartState;
+                                    let enabled=autostart==AutostartState::On;
+                                    let mut a=enabled;
+                                    let hint=if autostart==AutostartState::DisabledBySystem {platform.startup_disabled_hint()}else{""};
+                                    setting_row(ui,platform.startup_label(),hint,&mut a);
+                                    if a!=enabled{self.pending.push(Cmd::SetAutostart(a));}
+                                }
+                                if caps.fullscreen_detection {
+                                    if caps.autostart {ui.separator();}
+                                    setting_row(ui,crate::tr!("全屏时隐藏", "Hide in Full Screen"),crate::tr!("全屏隐藏贾维斯，健康提醒静默保留", "Hide Jarvis during full-screen activity. Health alerts stay quiet."),&mut self.settings.hide_fullscreen);
+                                }
+                                if caps.capture_exclusion {
+                                    ui.separator();
+                                    #[cfg(windows)]
+                                    let supported = crate::native::Window::capture_exclusion_supported();
+                                    #[cfg(not(windows))]
+                                    let supported = false;
+                                    #[cfg(all(windows,feature="sdk-material"))]
+                                    let material_forced = self.material_capture_forced;
+                                    #[cfg(not(all(windows,feature="sdk-material")))]
+                                    let material_forced = false;
+                                    let mut enabled = self.settings.exclude_from_capture || material_forced;
+                                    ui.add_enabled_ui(supported && !material_forced, |ui| {
+                                        setting_row(ui, crate::tr!("在截图和录屏中隐藏贾维斯", "Hide Jarvis from Screen Capture"), crate::tr!("桌面上照常显示，支持的截图和录屏工具会略过贾维斯。", "Keep Jarvis on your desktop while hiding it from supported capture tools."), &mut enabled);
+                                    });
+                                    if material_forced {
+                                        settings_hint(ui,crate::tr!("材质生效时需隐藏贾维斯自身，才能读取它背后的画面。停用材质后恢复原设置。", "The material needs a capture of the desktop behind Jarvis. Turning it off restores your original setting."));
+                                    } else if enabled != self.settings.exclude_from_capture {
+                                        self.capture_exclusion_request = Some(enabled);
+                                        self.capture_exclusion_error = None;
+                                    }
+                                    let error = self.capture_exclusion_error.as_deref()
+                                        .or((!supported).then_some(platform.capture_unsupported_hint()));
+                                    if let Some(error) = error {
+                                        ui.add(egui::Label::new(egui::RichText::new(error).size(11.5)
+                                            .color(settings_color(ctx, Color32::from_rgb(238,181,91), Color32::from_rgb(139,88,12)))).wrap());
+                                    }
+                                }
                             });
-                            if material_forced {
-                                settings_hint(ui,crate::tr!("材质生效时需隐藏贾维斯自身，才能读取它背后的画面。停用材质后恢复原设置。", "The material needs a capture of the desktop behind Jarvis. Turning it off restores your original setting."));
-                            } else if enabled != self.settings.exclude_from_capture {
-                                self.capture_exclusion_request = Some(enabled);
-                                self.capture_exclusion_error = None;
-                            }
-                            let error = self.capture_exclusion_error.as_deref()
-                                .or((!supported).then_some(crate::tr!("当前系统不支持在截图和录屏中隐藏贾维斯。", "This version of Windows cannot hide Jarvis from screen capture.")));
-                            if let Some(error) = error {
-                                ui.add(egui::Label::new(egui::RichText::new(error).size(11.5)
-                                    .color(settings_color(ctx, Color32::from_rgb(238,181,91), Color32::from_rgb(139,88,12)))).wrap());
-                            }
-                        });
-                        self.avoidance.settings(ui,&mut self.settings);
-                        ui.add_space(8.0);
-                        settings_card(ui,|ui|{
-                            settings_advanced(ui,"settings-general-advanced",|ui|{
-                                let before=self.settings.render_compat;
-                                setting_row(ui,crate::tr!("兼容渲染（Direct3D 12）", "Compatibility Rendering (Direct3D 12)"),crate::tr!("出现黑框、闪烁或打开设置后崩溃时开启；切换后重启贾维斯生效", "Enable if you see black borders, flicker, or crashes when opening settings. Restart Jarvis to apply."),&mut self.settings.render_compat);
-                                // 手动关闭后不再显示自动切换的原因；再次开启视为手动开启。
-                                if before!=self.settings.render_compat {self.settings.render_compat_reason.clear();crate::renderer::clear_vulkan_preference();}
-                                if !self.settings.render_compat_reason.is_empty() {settings_hint(ui,&self.settings.render_compat_reason);}
-                            });
-                            // 待重启的提示不折叠，收起「高级」也能看到。
-                            if self.settings.render_compat!=self.render_compat_running {
-                                ui.horizontal(|ui|{
-                                    ui.label(egui::RichText::new(crate::tr!("兼容渲染重启贾维斯后生效", "Restart Jarvis to apply compatibility rendering.")).size(12.0).color(Color32::from_rgb(230,150,40)));
-                                    if ui.button(crate::tr!("立即重启", "Restart Now")).clicked(){self.pending.push(Cmd::RestartApp);}
+                        }
+                        if caps.app_avoidance {self.avoidance.settings(ui,&mut self.settings);}
+                        if caps.render_compat {
+                            ui.add_space(8.0);
+                            settings_card(ui,|ui|{
+                                settings_advanced(ui,"settings-general-advanced",|ui|{
+                                    let before=self.settings.render_compat;
+                                    setting_row(ui,crate::tr!("兼容渲染（Direct3D 12）", "Compatibility Rendering (Direct3D 12)"),crate::tr!("出现黑框、闪烁或打开设置后崩溃时开启；切换后重启贾维斯生效", "Enable if you see black borders, flicker, or crashes when opening settings. Restart Jarvis to apply."),&mut self.settings.render_compat);
+                                    // 手动关闭后不再显示自动切换的原因；再次开启视为手动开启。
+                                    if before!=self.settings.render_compat {self.settings.render_compat_reason.clear();crate::renderer::clear_vulkan_preference();}
+                                    if !self.settings.render_compat_reason.is_empty() {settings_hint(ui,&self.settings.render_compat_reason);}
                                 });
-                            }
-                        });
+                                // 待重启的提示不折叠，收起「高级」也能看到。
+                                if self.settings.render_compat!=self.render_compat_running {
+                                    ui.horizontal(|ui|{
+                                        ui.label(egui::RichText::new(crate::tr!("兼容渲染重启贾维斯后生效", "Restart Jarvis to apply compatibility rendering.")).size(12.0).color(Color32::from_rgb(230,150,40)));
+                                        if ui.button(crate::tr!("立即重启", "Restart Now")).clicked(){self.pending.push(Cmd::RestartApp);}
+                                    });
+                                }
+                            });
+                        }
                     }
                     SETTINGS_TAB_APPEARANCE=>{
                         settings_label(ui,crate::tr!("岛体外观", "Island Appearance"));
@@ -2664,9 +2679,9 @@ impl App {
                                 settings_control_row_right(ui,crate::tr!("皮肤", "Skin"),|ui|{settings_segmented(ui,&mut self.settings.skin,&skins,64.0);});
                             }
                             settings_hint(ui,self.effective_skin().description());
-                            if self.effective_skin().is_glass() {
+                            if self.effective_skin().is_glass() && caps.background_blur {
                                 let mut blur=self.settings.glass_blur;
-                                setting_row(ui,crate::tr!("背景模糊", "Background Blur"),crate::tr!("需开启系统“透明效果”；关闭后改为烟熏半透明", "Requires Windows transparency effects. When off, the background is translucent."),&mut blur);
+                                setting_row(ui,crate::tr!("背景模糊", "Background Blur"),crate::tr!("需开启系统透明效果；关闭后改为烟熏半透明", "Requires the system transparency effect. When off, the background is translucent."),&mut blur);
                                 self.settings.glass_blur=blur;
                             }
                             #[cfg(all(windows,feature="sdk-js",feature="sdk-material"))]
@@ -2713,9 +2728,11 @@ impl App {
                                     self.plugins.appearance_picker(ui, Kind::Pet, None);
                                 }
                             }
-                            settings_advanced(ui,"settings-appearance-advanced",|ui|{
-                                setting_row(ui,crate::tr!("OLED 像素偏移", "OLED Pixel Shift"),crate::tr!("防止 OLED 屏幕烧屏：收起静止时让岛体缓慢移动几个像素，不改动你保存的位置", "Move the collapsed island a few pixels to reduce OLED burn-in. Your saved position is preserved."),&mut self.settings.oled_shift);
-                            });
+                            if caps.oled_shift {
+                                settings_advanced(ui,"settings-appearance-advanced",|ui|{
+                                    setting_row(ui,crate::tr!("OLED 像素偏移", "OLED Pixel Shift"),crate::tr!("防止 OLED 屏幕烧屏：收起静止时让岛体缓慢移动几个像素，不改动你保存的位置", "Move the collapsed island a few pixels to reduce OLED burn-in. Your saved position is preserved."),&mut self.settings.oled_shift);
+                                });
+                            }
                         });
                     }
                     SETTINGS_TAB_POSITION=>{
@@ -2757,7 +2774,7 @@ impl App {
                             let position=match offset {0=>crate::tr!("居中", "Centered").to_string(),o if o<0=>format!("{less} {}%",-o),o=>format!("{more} {o}%")};
                             settings_hint(ui,&crate::tr!("当前：{position}。也可以展开后按住日期时间直接拖动。", "Position: {position}. Drag the date and time in the expanded view to move the island.";));
                             ui.separator();
-                            setting_row(ui,crate::tr!("顶栏适配", "Top Bar"),crate::tr!("顶部有菜单栏或任务栏时使用", "Use when a menu bar or taskbar is docked at the top"),&mut self.settings.avoid_top_bar);
+                            setting_row(ui,crate::tr!("顶栏适配", "Top Bar"),crate::tr!("顶部有系统菜单栏或任务栏时使用", "Use when a system menu bar or taskbar is docked at the top"),&mut self.settings.avoid_top_bar);
                             if self.settings.avoid_top_bar {
                                 settings_control_row_right(ui,crate::tr!("显示方式", "Placement"),|ui|{
                                     settings_segmented(ui,&mut self.settings.top_bar_on_top,&[(false,crate::tr!("避开顶栏", "Below Top Bar")),(true,crate::tr!("贾维斯置顶", "Above Top Bar"))],90.0);
@@ -2768,7 +2785,7 @@ impl App {
                                     let reserved=crate::display_layout::selected(&self.displays,&self.settings.display_id).map_or(0,|d|{
                                         let b=crate::display_layout::placement_bounds(d,true);(b.top-d.bounds.top).max(0)
                                     });
-                                    settings_hint(ui,&if reserved>0 {crate::tr!("已检测到顶栏，岛体下移 {reserved} 像素。", "Top bar detected. The island moved down {reserved} pixels.";)}else{crate::tr!("未检测到顶栏；没有向系统登记的顶栏可尝试“贾维斯置顶”。", "No top bar detected. Choose Above Top Bar for bars Windows does not detect.").to_string()});
+                                    settings_hint(ui,&if reserved>0 {crate::tr!("已检测到顶栏，岛体下移 {reserved} 像素。", "Top bar detected. The island moved down {reserved} pixels.";)}else{crate::tr!("未检测到顶栏；可尝试“贾维斯置顶”，避免系统顶栏未上报占用。", "No top bar detected. Choose Above Top Bar if the system did not report its reserved area.").to_string()});
                                 }
                             }
                         });
@@ -2895,22 +2912,31 @@ impl App {
                             // 提醒方式由系统通知和提示音两个设置共同决定。
                             ui.separator();
                             ui.add_enabled_ui(self.settings.notifications,|ui|{
-                                let mut mode:u8=if !self.settings.system_notify{0}else if self.settings.sound{2}else{1};
-                                settings_control_row_right(ui,crate::tr!("提醒方式", "Delivery"),|ui|{settings_segmented(ui,&mut mode,&[(0,crate::tr!("仅岛上", "Island Only")),(1,crate::tr!("加系统通知", "Add Windows")),(2,crate::tr!("系统通知 + 声音", "Windows + Sound"))],96.0);});
-                                settings_hint(ui,[crate::tr!("只在岛上提醒，不发送 Windows 系统通知", "Show alerts on the island only"),crate::tr!("同时在 Windows 通知中心留下记录，不响铃", "Also send silent alerts to Windows Notification Center"),crate::tr!("同时发送 Windows 系统通知并播放提示音", "Also send Windows notifications and play a sound")][mode as usize]);
-                                self.settings.system_notify=mode>0;
-                                self.settings.sound=mode==2;
+                                if caps.system_notifications {
+                                    let mut mode:u8=if !self.settings.system_notify{0}else if self.settings.sound{2}else{1};
+                                    settings_control_row_right(ui,crate::tr!("提醒方式", "Delivery"),|ui|{settings_segmented(ui,&mut mode,&[(0,crate::tr!("仅岛上", "Island Only")),(1,crate::tr!("加系统通知", "Add System Notification")),(2,crate::tr!("系统通知 + 声音", "Notification + Sound"))],96.0);});
+                                    settings_hint(ui,[crate::tr!("只在岛上提醒，不发送系统通知", "Show alerts on the island only"),crate::tr!("同时在系统通知中心留下记录，不响铃", "Also leave a silent alert in the system notification center"),crate::tr!("同时发送系统通知并播放提示音", "Also send a system notification and play a sound")][mode as usize]);
+                                    self.settings.system_notify=mode>0;
+                                    self.settings.sound=mode==2;
+                                } else {
+                                    settings_hint(ui,crate::tr!("当前平台只在岛上显示提醒；系统通知发送暂不可用。", "Alerts are shown on the island only on this platform."));
+                                    self.settings.system_notify=false;
+                                    self.settings.sound=false;
+                                }
                             });
                         });
                         settings_label(ui,crate::tr!("系统提示", "System Alerts"));
                         settings_card(ui,|ui|{
-                            setting_row(ui,crate::tr!("系统状态", "System Status"),crate::tr!("音量、充电、网络和键盘状态", "Volume, charging, network, and keyboard status"),&mut self.settings.system_hud);
-                            ui.add_enabled_ui(self.settings.system_hud,|ui|{
-                                sub(ui,crate::tr!("输入法切换提示", "Input Language Alerts"),crate::tr!("切换中英文或输入语言时，在岛上显示短提示", "Show a brief alert on the island when switching input languages"),&mut self.settings.input_language_hud);
-                            });
-                            ui.separator();
+                            setting_row(ui,crate::tr!("系统状态", "System Status"),crate::tr!("电量、充电和网络状态提示", "Battery, charging, and network status"),&mut self.settings.system_hud);
+                            if caps.input_language_hud {
+                                ui.add_enabled_ui(self.settings.system_hud,|ui|{
+                                    sub(ui,crate::tr!("输入法切换提示", "Input Language Alerts"),crate::tr!("切换中英文或输入语言时，在岛上显示短提示", "Show a brief alert on the island when switching input languages"),&mut self.settings.input_language_hud);
+                                });
+                                ui.separator();
+                            }
                             setting_row(ui,crate::tr!("蓝牙设备连接", "Bluetooth Connections"),crate::tr!("连接与断开时提醒", "Show alerts when devices connect or disconnect"),&mut self.settings.bluetooth_notifications);
                         });
+                        if caps.chat_adapters {
                         // 聊天软件：一个软件一行、一个开关；附属选项缩进跟在所属软件下面。
                         let master=self.settings.notifications;
                         settings_label(ui,crate::tr!("聊天软件", "Chat Apps"));
@@ -3007,6 +3033,7 @@ impl App {
                         }
                         #[cfg(windows)]
                         self.plugin_notice_settings(ui);
+                        }
                     }
                     7=>{
                         let mut add_mail=false;
@@ -3058,7 +3085,8 @@ impl App {
                                 if i>0{ui.separator();}
                                 ui.label(egui::RichText::new(&email).size(13.0).color(settings_color(ctx,Color32::WHITE,Color32::from_rgb(30,34,41))));
                                 ui.label(egui::RichText::new(format!("{} · {}",provider.label(),status)).size(12.0).color(settings_color(ctx,Color32::from_gray(180),Color32::from_gray(75))));
-                                if provider == crate::mail::Provider::Gmail
+                                if caps.system_proxy
+                                    && provider == crate::mail::Provider::Gmail
                                     && mail_connection_choice(ui, ("mail-account-connection", email.as_str()), &mut self.mail.accounts[i].use_windows_proxy)
                                 {
                                     changed = true;
@@ -3131,7 +3159,7 @@ impl App {
                                 ui.add_sized([input_width,30.0],egui::TextEdit::singleline(&mut self.mail.form.email).vertical_align(egui::Align::Center).hint_text(crate::tr!("输入邮箱地址", "Enter email address")))
                             });
                             let gmail = self.mail.form.provider == crate::mail::Provider::Gmail;
-                            if gmail {
+                            if gmail && caps.system_proxy {
                                 mail_connection_choice(ui, "mail-form-connection", &mut self.mail.form.use_windows_proxy);
                             }
                             let target = crate::mail::Account {
@@ -3139,7 +3167,7 @@ impl App {
                                 email: self.mail.form.email.trim().to_owned(),
                                 provider: self.mail.form.provider,
                                 enabled: true,
-                                use_windows_proxy: gmail && self.mail.form.use_windows_proxy,
+                                use_windows_proxy: gmail && caps.system_proxy && self.mail.form.use_windows_proxy,
                             };
                             let unsupported=target.requires_microsoft_oauth();
                             if unsupported{ui.add(egui::Label::new(crate::mail::Provider::Microsoft.hint()).wrap());}
@@ -3174,7 +3202,7 @@ impl App {
                                     }
                                 }
                             });
-                            ui.label(egui::RichText::new(crate::tr!("授权码存储在 Windows 凭据管理器中。", "App passwords are stored in Windows Credential Manager.")).size(12.0).color(settings_color(ctx,Color32::from_gray(180),Color32::from_gray(75))));
+                            ui.label(egui::RichText::new(crate::tr!("授权码存储在 {} 中。", "App passwords are stored in {}.";platform.credential_store())).size(12.0).color(settings_color(ctx,Color32::from_gray(180),Color32::from_gray(75))));
                             });
                             }
                                                     if !self.mail.note.is_empty(){ui.add_space(3.0);ui.add(egui::Label::new(egui::RichText::new(&self.mail.note).size(12.0).color(settings_color(ctx,Color32::from_gray(180),Color32::from_gray(75)))).wrap());}
@@ -3353,7 +3381,7 @@ impl App {
                                 }
                             }
                             ui.add_space(5.0);
-                            ui.label(egui::RichText::new(crate::tr!("连接成功后保存，密码存储在 Windows 凭据管理器中。", "After a successful connection, the password is saved in Windows Credential Manager.")).size(11.0).color(settings_color(ctx,Color32::from_gray(180),Color32::from_gray(75))));
+                            ui.label(egui::RichText::new(crate::tr!("连接成功后保存，密码存储在 {} 中。", "After a successful connection, the password is saved in {}.";platform.credential_store())).size(11.0).color(settings_color(ctx,Color32::from_gray(180),Color32::from_gray(75))));
                             if !self.calendar.note.is_empty(){
                                 ui.add_space(5.0);
                                 let color=if self.calendar.note_error{settings_color(ctx,Color32::from_rgb(255,125,125),Color32::from_rgb(184,34,34))}else{settings_color(ctx,Color32::from_gray(210),Color32::from_gray(55))};
@@ -3368,22 +3396,23 @@ impl App {
                         settings_card(ui,|ui|{
                             ui.horizontal(|ui|{
                                 ui.label(egui::RichText::new(crate::tr!("版本 {}", "Version {}";env!("CARGO_PKG_VERSION"))).size(13.0));
-                                ui.add_space(8.0);
-                                let toggle = ui.add_enabled(crate::updates::AUTO_UPDATE_AVAILABLE, egui::Checkbox::new(
-                                    &mut self.settings.auto_update, crate::tr!("自动更新", "Automatic updates")));
-                                if toggle.changed() {
-                                    self.updates.set_auto_update(self.settings.auto_update);
+                                if crate::updates::AUTO_UPDATE_AVAILABLE {
+                                    ui.add_space(8.0);
+                                    let toggle = ui.add_enabled(crate::updates::AUTO_UPDATE_AVAILABLE, egui::Checkbox::new(
+                                        &mut self.settings.auto_update, crate::tr!("自动更新", "Automatic updates")));
+                                    if toggle.changed() {
+                                        self.updates.set_auto_update(self.settings.auto_update);
+                                    }
+                                    toggle.on_hover_text(crate::tr!("后台下载，退出贾维斯时安装，下次打开即生效。", "Download updates in the background and install when Jarvis quits."));
+                                    ui.vertical(|ui|self.updates.ui(ui));
                                 }
-                                toggle.on_hover_text(crate::tr!("后台下载，从托盘退出贾维斯时安装，下次打开即生效。", "Download updates in the background and install when you quit from the tray."))
-                                    .on_disabled_hover_text(crate::tr!("自动更新仅在 Windows 正式版中可用。", "Automatic updates are available in Windows release builds."));
-                                ui.vertical(|ui|self.updates.ui(ui));
                             });
                             ui.label(egui::RichText::new(crate::tr!("桌面顶部的音乐、专注、提醒与日程小助手。", "Music, focus timers, alerts, and your calendar at the top of your desktop.")).size(12.0).color(settings_color(ctx,Color32::from_gray(180),Color32::from_gray(75))));
                             ui.horizontal_wrapped(|ui|{
                                 if ui.button(crate::tr!("打开本地数据目录", "Open Data Folder")).clicked(){self.pending.push(Cmd::Open(crate::model::config_dir()));}
-                                if ui.button(crate::tr!("收集诊断", "Collect Diagnostics")).clicked(){
-                                    // 另起 `jarvis.exe --collect-diagnostics`：在新窗口里收集，诊断包保存到桌面并自动选中。
-                                    if crate::diagnostics_tool::launch().is_err(){self.say(crate::tr!("无法启动诊断收集，请从开始菜单打开「收集贾维斯诊断」", "Could not open diagnostics. Launch Jarvis Diagnostics from the Start menu."));}
+                                if caps.diagnostics && ui.button(crate::tr!("收集诊断", "Collect Diagnostics")).clicked(){
+                                    // 另起诊断进程：在新窗口里收集，诊断包保存到桌面并自动选中。
+                                    if crate::diagnostics_tool::launch().is_err(){self.say(crate::tr!("无法启动诊断收集，请从{}打开「收集贾维斯诊断」", "Could not open diagnostics. Launch Jarvis Diagnostics from the {}.";platform.app_menu()));}
                                 }
                                 ui.label(egui::RichText::new(crate::tr!("设备图标：Solar Icons · 480 Design", "Device icons: Solar Icons · 480 Design")).size(11.0).color(settings_color(ctx,Color32::from_gray(150),Color32::from_gray(105))));
                                 ui.hyperlink_to("CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/");

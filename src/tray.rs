@@ -183,7 +183,7 @@ fn remove_icon(hwnd: HWND) {
 
 fn popup_menu(state: State, autostart: AutostartState) -> windows::core::Result<HMENU> {
     let mut text = labels();
-    if autostart == AutostartState::DisabledByWindows {
+    if autostart == AutostartState::DisabledBySystem {
         text[0] = crate::tr!("开机启动（Windows 已禁用）", "Launch at startup (disabled in Windows)");
     }
     let wide: Vec<Vec<u16>> = text.iter().map(|s| wide(s)).collect();
@@ -589,7 +589,7 @@ fn autostart_status_for(user: HKEY) -> AutostartState {
             Some(approval.as_mut_ptr().cast()), Some(&mut size))
     };
     if rc.0 == 0 && size == 12 && matches!(approval[..4], [3 | 7, 0, 0, 0]) {
-        AutostartState::DisabledByWindows
+        AutostartState::DisabledBySystem
     } else if path.is_file() {
         AutostartState::On
     } else {
@@ -684,13 +684,13 @@ mod tests {
             };
             for disabled in [3, 7] {
                 set_approval(disabled);
-                assert_eq!(autostart_status_for(user), AutostartState::DisabledByWindows);
+                assert_eq!(autostart_status_for(user), AutostartState::DisabledBySystem);
                 set_autostart_for(user, true).unwrap();
-                assert_eq!(autostart_status_for(user), AutostartState::DisabledByWindows);
+                assert_eq!(autostart_status_for(user), AutostartState::DisabledBySystem);
                 set_autostart_for(user, false).unwrap();
                 assert_eq!(autostart_status_for(user), AutostartState::Off);
                 set_autostart_for(user, true).unwrap();
-                assert_eq!(autostart_status_for(user), AutostartState::DisabledByWindows);
+                assert_eq!(autostart_status_for(user), AutostartState::DisabledBySystem);
             }
             set_approval(2);
             assert_eq!(autostart_status_for(user), AutostartState::On);
@@ -736,7 +736,7 @@ mod tests {
                 let _ = DestroyMenu(menu);
             }
         }
-        let menu = popup_menu(State::default(), AutostartState::DisabledByWindows).unwrap();
+        let menu = popup_menu(State::default(), AutostartState::DisabledBySystem).unwrap();
         let items = menu_items(menu);
         assert_eq!(items[0], ("开机启动（Windows 已禁用）".into(), false, false));
         unsafe { let _ = DestroyMenu(menu); }

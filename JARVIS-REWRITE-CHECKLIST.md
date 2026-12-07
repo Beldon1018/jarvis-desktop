@@ -23,11 +23,16 @@
 - [x] macOS 默认改用 Metal 透明合成，修复整块白底与外部白边
 - [x] 悬停展开/收起保留弹簧过渡，音乐均衡器按 60 帧刷新
 - [x] Accessibility 树读取迁到主机进程后台单线程，避免每秒卡住动画帧
-- [ ] 设置页显示器选择器的 macOS 文案与操作细节继续打磨
+- [x] 设置页建立统一平台能力层，Windows 专属项不再出现在 macOS
+- [x] macOS 设置文案改用系统钥匙串、系统通知中心和平台通用描述
+- [x] 邮件、日历和天气凭据接入 macOS Keychain
+- [x] 设置窗口在 macOS 使用 NSScreen 工作区与逻辑点坐标恢复，多屏切换不再依赖 Win32
+- [ ] 设置页显示器选择器的剩余视觉细节继续打磨
 
 ## 多显示器
 
 - [x] 使用 `NSScreen` 枚举屏幕完整区域和工作区
+- [x] 设置窗口使用 macOS 原生屏幕工作区恢复位置与尺寸
 - [x] 将屏幕坐标统一为左上原点布局
 - [x] 主屏/副屏定位
 - [x] 换屏后保持岛体居中
@@ -101,3 +106,5 @@
 - 2026-12-06：Windows 适配器新增合成模糊、分层窗口、轮廓区域、指针唤醒与命中表
 - 2026-12-06：macOS AirPods 解析迁入 `jarvis-macos::wireless`
 - 2026-12-06 重新打包：`dist/Jarvis.app` / `dist/Jarvis.dmg`，Universal `x86_64 arm64`，ad-hoc 签名与 DMG 校验通过；SHA-256 `e7fd9613161c07567cfb37c182801e149b67a30978325c7ccdc2e4a7c70f8be6`
+- 2026-12-07：设置页按平台能力隐藏 Windows 专属项；邮件/日历/天气凭据接入 macOS Keychain；设置窗口改用 NSScreen 工作区与逻辑点坐标
+- 2026-12-07：`cargo test --lib` 通过，`1236 passed, 0 failed, 89 ignored`；隔离数据目录以 `--settings` 启动 10 秒无崩溃

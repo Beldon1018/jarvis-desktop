@@ -516,7 +516,7 @@ impl Shell {
             return;
         }
         let message = match (on, status) {
-            (true, AutostartState::DisabledByWindows) => {
+            (true, AutostartState::DisabledBySystem) => {
                 if open_path(std::path::Path::new("ms-settings:startupapps")).is_ok() {
                     jarvis::tr!("请在 Windows「启动应用」中启用贾维斯", "Enable Jarvis in Windows Startup apps")
                 } else {

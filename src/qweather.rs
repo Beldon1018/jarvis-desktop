@@ -126,20 +126,20 @@ impl Client {
         parse_current(&self.weather(&location,false)?,&location,chrono::Utc::now().timestamp())?;
         parse_daily(&self.weather(&location,true)?,&location)?;Ok(())
     }
-    #[cfg(all(windows,not(test)))]
+    #[cfg(all(any(windows, target_os = "macos"),not(test)))]
     pub fn store(&self,slot:&str)->Result<(),Error> {keyring::Entry::new("Jarvis.Weather.QWeather",slot).map_err(|_|Error::Storage)?.set_password(&self.key).map_err(|_|Error::Storage)}
-    #[cfg(any(not(windows),test))]
+    #[cfg(any(not(any(windows, target_os = "macos")),test))]
     pub fn store(&self,_slot:&str)->Result<(),Error> {if cfg!(test){Ok(())}else{Err(Error::Storage)}}
     pub fn load(host:&str,slot:&str,gate:Arc<AtomicBool>)->Option<Self> {
-        #[cfg(all(windows,not(test)))]
+        #[cfg(all(any(windows, target_os = "macos"),not(test)))]
         {if slot.is_empty(){return None;}let key=keyring::Entry::new("Jarvis.Weather.QWeather",slot).ok()?.get_password().ok()?;Self::new(host,&key,gate).ok()}
-        #[cfg(any(not(windows),test))]
+        #[cfg(any(not(any(windows, target_os = "macos")),test))]
         {let _=(host,slot,gate);None}
     }
     pub fn delete(host:&str)->Result<(),Error> {
-        #[cfg(all(windows,not(test)))]
+        #[cfg(all(any(windows, target_os = "macos"),not(test)))]
         {let entry=keyring::Entry::new("Jarvis.Weather.QWeather",host).map_err(|_|Error::Storage)?;match entry.delete_credential(){Ok(())|Err(keyring::Error::NoEntry)=>Ok(()),Err(_)=>Err(Error::Storage)}}
-        #[cfg(any(not(windows),test))]
+        #[cfg(any(not(any(windows, target_os = "macos")),test))]
         {let _=host;Ok(())}
     }
 }

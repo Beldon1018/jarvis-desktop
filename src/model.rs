@@ -379,7 +379,7 @@ pub enum AutostartState {
     #[default]
     Off,
     On,
-    DisabledByWindows,
+    DisabledBySystem,
 }
 
 impl From<bool> for AutostartState {
@@ -459,7 +459,7 @@ pub struct Settings {
     pub qq_only: bool,
     pub notification_preview: bool,
     pub notifications: bool,
-    /// 岛上提醒的同时发一条 Windows 系统通知（默认开启）；关闭后只在岛上提醒。
+    /// 岛上提醒的同时发一条系统通知（默认开启）；关闭后只在岛上提醒。
     pub system_notify: bool,
     /// 系统通知的提示音；岛上提醒本身不发声。
     pub sound: bool,

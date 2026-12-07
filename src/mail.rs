@@ -1,17 +1,17 @@
 //! 邮件（v0.5.5）：六类邮箱的账号模型、IMAP 收取、正文解析。
 //!
 //! 轻量化约束：只用 Rust 原生 crate（`imap` + `native-tls` + `mailparse`），
-//! 不引 Node/Go/Electron。凭据一律进 Windows 凭据管理器（`keyring`），
+//! 不引 Node/Go/Electron。凭据一律进系统安全存储（`keyring`：Windows 凭据管理器 / macOS 钥匙串），
 //! 账号清单只存账号配置，不存密码。
 //!
 //! 收信优先 `Session::idle()` 长连接；服务器不支持 IDLE 时退回轮询（60/120/300 秒）。
 //! 正文只在内存里解析，不落盘、不缓存。
 
 use std::collections::HashMap;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 #[path="mail_fetch.rs"]
 pub(crate) mod fetch;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 #[path="mail_proxy.rs"]
 mod mail_proxy;
 #[cfg(all(test, windows))]
@@ -164,7 +164,7 @@ pub struct CustomImap { pub host:String, pub port:u16, pub username:String }
 impl Default for CustomImap {fn default()->Self{Self{host:String::new(),port:993,username:String::new()}}}
 impl Account {
     fn uses_windows_proxy(&self) -> bool {
-        self.provider == Provider::Gmail && self.use_windows_proxy
+        cfg!(windows) && self.provider == Provider::Gmail && self.use_windows_proxy
     }
 
     pub(crate) fn requires_microsoft_oauth(&self)->bool {
@@ -622,18 +622,18 @@ use crate::otp;
 
 // ---------------------------------------------------------------- 凭据
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub mod secrets {
-    /// 凭据只进 Windows 凭据管理器；键是邮箱地址，值是授权码。
+    /// 凭据只进系统安全存储；键是邮箱地址，值是授权码。
     pub fn save(email: &str, password: &str) -> Result<(), String> {
         let entry = keyring::Entry::new(super::SERVICE, &email.to_ascii_lowercase())
-            .map_err(|e| crate::tr!("凭据管理器不可用：{e}", "Credential Manager unavailable: {e}";))?;
+            .map_err(|e| crate::tr!("系统凭据库不可用：{e}", "System credential store unavailable: {e}";))?;
         entry.set_password(password).map_err(|e| crate::tr!("保存授权码失败：{e}", "Could not save the app password: {e}";))
     }
 
     pub fn load(email: &str) -> Result<String, String> {
         let entry = keyring::Entry::new(super::SERVICE, &email.to_ascii_lowercase())
-            .map_err(|e| crate::tr!("凭据管理器不可用：{e}", "Credential Manager unavailable: {e}";))?;
+            .map_err(|e| crate::tr!("系统凭据库不可用：{e}", "System credential store unavailable: {e}";))?;
         entry.get_password().map_err(|_| crate::tr!("没有保存授权码", "No app password saved").to_string())
     }
 
@@ -644,20 +644,20 @@ pub mod secrets {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub mod secrets {
     pub fn save(_email: &str, _password: &str) -> Result<(), String> {
-        Err(crate::tr!("仅 Windows 支持凭据管理器", "Credential Manager is available on Windows only").into())
+        Err(crate::tr!("当前系统没有可用的安全凭据库", "No system credential store is available").into())
     }
     pub fn load(_email: &str) -> Result<String, String> {
-        Err(crate::tr!("仅 Windows 支持凭据管理器", "Credential Manager is available on Windows only").into())
+        Err(crate::tr!("当前系统没有可用的安全凭据库", "No system credential store is available").into())
     }
     pub fn delete(_email: &str) {}
 }
 
 // ---------------------------------------------------------------- 收信服务
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub(crate) mod net {
     //! TLS 连接 + 163/126 的 pre-login `ID` 握手。
     //!
@@ -878,7 +878,7 @@ pub(crate) mod net {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod service {
     use super::*;
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -1557,7 +1557,7 @@ mod service {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 mod service {
     use super::*;
 
@@ -1665,6 +1665,7 @@ Content-Type: multipart/alternative; boundary=\"b\"\r\n\r\n\
         assert_eq!(decode_accounts(b"not json"), Vec::new());
     }
 
+    #[cfg(windows)]
     #[test]
     fn gmail_proxy_setting_is_per_account_and_legacy_defaults_to_direct() {
         let old_accounts = br#"[

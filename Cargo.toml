@@ -85,6 +85,12 @@ wasmi = { version = "=0.46.0", optional = true, default-features = false, featur
 [target.'cfg(target_os = "macos")'.dependencies]
 jarvis-macos = { path = "crates/jarvis-macos" }
 sysinfo = "=0.38.4"
+# macOS 邮件、日历和天气凭据使用系统钥匙串；IMAP/TLS 与 Windows 共用同一套 Rust 实现。
+imap = "2.4"
+imap-proto = "0.10.2"
+native-tls = "0.2"
+keyring = { version = "3", features = ["apple-native"] }
+ureq = { version = "2.12", default-features = false, features = ["native-tls", "gzip"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts", "x11"] }

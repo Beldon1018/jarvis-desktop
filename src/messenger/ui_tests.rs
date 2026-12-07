@@ -38,6 +38,7 @@ fn office_settings_are_independent_default_off_and_survive_restart(){
     for client in Messenger::OFFICE{h.app.receive_messenger_reminder(Unread::of(client));}
     assert!(h.app.pending_messengers.is_empty());
 }
+#[cfg(windows)]
 #[test]
 fn wechat_wake_settings_switch_modes_and_validate_the_shortcut() {
     use crate::model::{Settings, WechatWakeMethod};

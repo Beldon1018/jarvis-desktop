@@ -15,7 +15,7 @@ pub(super) fn connect(host: &str, port: u16, use_windows_proxy: bool) -> Result<
 }
 
 fn windows_proxy() -> Option<String> {
-    #[cfg(test)]
+    #[cfg(all(test,windows))]
     if let Some(proxy) = super::proxy_routing_tests::test_proxy() {
         return Some(proxy);
     }

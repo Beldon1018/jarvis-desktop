@@ -52,18 +52,20 @@ impl State {
         let Some(saved)=self.current.or(self.saved) else{return false;};let ppp=ctx.pixels_per_point();
         let frame=ctx.input(|i|i.viewport().outer_rect.zip(i.viewport().inner_rect).map(|(outer,inner)|(outer.size()-inner.size()).max(Vec2::ZERO))).unwrap_or(egui::vec2(16.0,40.0));
         let Some(fitted)=fit(saved,areas,frame)else{return false;};
-        // 命令按当前窗口倍率换算；恢复目标位于另一块屏幕时仍发送正确的物理尺寸。
-        let ratio=fitted.scale/ppp;
-        ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(Pos2::from(fitted.placement.position)/ppp));
-        ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(fitted.minimum*ratio));
-        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::from(fitted.placement.size)*ratio));
+        // macOS 的窗口坐标和 NSScreen 都是逻辑点；Windows 记录和命令使用物理像素。
+        let position_scale=if cfg!(target_os = "macos"){1.0}else{ppp};
+        let size_ratio=if cfg!(target_os = "macos"){1.0}else{fitted.scale/ppp};
+        ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(Pos2::from(fitted.placement.position)/position_scale));
+        ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(fitted.minimum*size_ratio));
+        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::from(fitted.placement.size)*size_ratio));
         ctx.request_repaint();true
     }
     pub(crate) fn observe(&mut self,ctx:&egui::Context){
         if ctx.viewport_id()==egui::ViewportId::ROOT{return;}
         let ppp=ctx.pixels_per_point();
         let placement=ctx.input(|i|{let v=i.viewport();if v.minimized==Some(true)||v.maximized==Some(true){return None;}
-            Some(Placement{position:(v.outer_rect?.min*ppp).into(),size:v.inner_rect?.size().into()})});
+            let position=if cfg!(target_os = "macos"){v.outer_rect?.min.into()}else{(v.outer_rect?.min*ppp).into()};
+            Some(Placement{position,size:v.inner_rect?.size().into()})});
         if let Some(placement)=placement.filter(|p|p.valid()){self.current=Some(placement);}
     }
     pub(crate) fn close(&mut self)->bool{
@@ -98,7 +100,22 @@ fn work_areas()->Vec<Area>{
     let mut areas:Vec<(bool,Area)>=Vec::new();unsafe{let _=EnumDisplayMonitors(None,None,Some(visit),LPARAM((&mut areas as *mut Vec<(bool,Area)>)as isize));}
     areas.sort_by_key(|(primary,_)|!*primary);areas.into_iter().map(|(_,area)|area).collect()
 }
-#[cfg(not(windows))]
+fn area_from_rect(rect:[i32;4],scale:f32)->Area{
+    Area{rect:Rect::from_min_max(egui::pos2(rect[0] as f32,rect[1] as f32),egui::pos2(rect[2] as f32,rect[3] as f32)),scale}
+}
+
+#[cfg(target_os = "macos")]
+fn work_areas()->Vec<Area>{
+    let mut areas:Vec<_>=jarvis_macos::display::connected().into_iter().map(|display|{
+        let r=display.work_area;
+        area_from_rect([r.left,r.top,r.right,r.bottom],1.0)
+    }).collect();
+    // connected() 已把主屏放前面；fit() 在记录点找不到时回退到第一块屏幕。
+    areas.retain(|area|area.rect.is_positive());
+    areas
+}
+
+#[cfg(not(any(windows,target_os = "macos")))]
 fn work_areas()->Vec<Area>{Vec::new()}
 
 #[cfg(test)]
@@ -120,13 +137,23 @@ mod tests {
         for size in [[f32::NAN,600.0],[900.0,-1.0]]{assert!(fit(Placement{size,..saved},&screens,Vec2::ZERO).is_none());}
     }
     #[test]
+    fn platform_work_areas_keep_native_coordinates(){
+        let area=area_from_rect([-2560,40,0,1480],1.0);
+        assert_eq!(area.rect,Rect::from_min_max(egui::pos2(-2560.0,40.0),egui::pos2(0.0,1480.0)));
+        assert_eq!(area.scale,1.0);
+    }
+    #[test]
     fn settings_window_commands_use_target_screen_scale_without_resizing_the_root(){
         let ctx=egui::Context::default();let id=egui::ViewportId::from_hash_of("settings-restore-test");
         let state=State{path:None,current:Some(Placement{position:[-2000.0,0.0],size:[900.0,600.0]}),..Default::default()};
         let raw=egui::RawInput{viewport_id:id,viewports:std::iter::once((id,egui::ViewportInfo{native_pixels_per_point:Some(1.0),..Default::default()})).collect(),..Default::default()};
         let output=ctx.run(raw,|ctx|assert!(state.restore_in(ctx,&[area(-2560.0,-400.0,2560.0,1400.0,1.5)])));
         let commands=&output.viewport_output[&id].commands;
-        assert!(commands.iter().any(|command|matches!(command,egui::ViewportCommand::InnerSize(size) if *size==egui::vec2(1350.0,900.0))));
+        #[cfg(target_os = "macos")]
+        let expected_size=egui::vec2(900.0,600.0);
+        #[cfg(not(target_os = "macos"))]
+        let expected_size=egui::vec2(1350.0,900.0);
+        assert!(commands.iter().any(|command|matches!(command,egui::ViewportCommand::InnerSize(size) if *size==expected_size)));
         assert!(commands.iter().any(|command|matches!(command,egui::ViewportCommand::OuterPosition(position) if *position==egui::pos2(-2000.0,0.0))));
         assert!(!output.viewport_output.get(&egui::ViewportId::ROOT).is_some_and(|v|v.commands.iter().any(|command|matches!(command,egui::ViewportCommand::InnerSize(_)))));
     }
@@ -139,7 +166,12 @@ mod tests {
             let raw=egui::RawInput{viewport_id:id,screen_rect:Some(Rect::from_min_size(Pos2::ZERO,egui::vec2(800.0,600.0))),viewports:std::iter::once((id,egui::ViewportInfo{native_pixels_per_point:Some(1.5),inner_rect:Some(Rect::from_min_size(egui::pos2(0.0,0.0),egui::vec2(800.0,600.0))),outer_rect:Some(Rect::from_min_size(egui::pos2(-1000.0,80.0),egui::vec2(816.0,640.0))),minimized:Some(minimized),maximized:Some(maximized),..Default::default()})).collect(),..Default::default()};
             let _=ctx.run(raw,|ctx|state.observe(ctx));
         };
-        observe(&mut state,false,false);let normal=state.current;assert_eq!(normal.unwrap().position,[-1500.0,120.0]);assert!(!path.exists());
+        observe(&mut state,false,false);let normal=state.current;
+        #[cfg(target_os = "macos")]
+        assert_eq!(normal.unwrap().position,[-1000.0,80.0]);
+        #[cfg(not(target_os = "macos"))]
+        assert_eq!(normal.unwrap().position,[-1500.0,120.0]);
+        assert!(!path.exists());
         observe(&mut state,true,false);observe(&mut state,false,true);assert_eq!(state.current,normal);
         state.close();let bytes=std::fs::read(&path).unwrap();assert_eq!(serde_json::from_slice::<Placement>(&bytes).unwrap(),normal.unwrap());
         assert_eq!(State::load_at(path.clone()).saved,normal,"重启后应读回原始普通窗口位置与大小");
