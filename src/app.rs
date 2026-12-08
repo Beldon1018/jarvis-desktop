@@ -799,6 +799,8 @@ pub struct App {
     notice_width: Spring,
     notice_details: bool,
     pub pending_messengers:Vec<Unread>,
+    /// 系统聊天通知的点击目标；横幅收起后仍需支持点击图标打开。
+    pub(crate) platform_alerts:std::collections::VecDeque<Alert>,
     #[cfg(windows)]
     pub(crate) plugin_notice_ui: crate::plugin_notice_ui::NoticeUi,
     #[cfg(windows)]
@@ -1026,7 +1028,7 @@ impl App {
             settings_plugin:None,
             forced_open_until:0.0, settings_open:false, settings_window:std::sync::Arc::new(std::sync::Mutex::new(crate::settings_window::State::load())), displays:Vec::new(), browser_at_top:false, browser_minimal_active:false, glass_tint:0.0, fluid:Default::default(), fluid_origin:Pos2::ZERO, fluid_art:None, fluid_title:String::new(), screen:None, horizontal_width:WIN_W, settings_focus_requested:false, settings_tab:0, settings_category:0, messenger_statuses:Default::default(), notification_apps:model::NotificationApps::load(), notification_hub:Default::default(), subpage:None, task_dialog:None,
             listener_status: crate::tr!("尚未连接", "Not connected").into(),
-            notification_bell_until: 0.0, notification_bell_at: -10.0, notice: None, hud_notice: None, hud_alpha: 0.0, notice_width:Spring::new(0.0,CLOSE.0,CLOSE.1), notice_details:false, pending_messengers:Vec::new(), messenger_scroll:0.0, alerts: Default::default(), history: Default::default(), pending: vec![],
+            notification_bell_until: 0.0, notification_bell_at: -10.0, notice: None, hud_notice: None, hud_alpha: 0.0, notice_width:Spring::new(0.0,CLOSE.0,CLOSE.1), notice_details:false, pending_messengers:Vec::new(), platform_alerts:Default::default(), messenger_scroll:0.0, alerts: Default::default(), history: Default::default(), pending: vec![],
             #[cfg(windows)]
             plugin_notice_ui: Default::default(),
             #[cfg(windows)]
@@ -2175,9 +2177,10 @@ impl App {
     pub(crate) fn pet_space(&self)->f32 {if self.pet_enabled(){44.0}else{0.0}}
     fn lyric_focus_space(&self)->f32 {if self.pomo.running{crate::focus_bar::LYRIC_WIDTH+10.0}else{0.0}}
     fn lyric_bar_width(&self)->f32 {LYRIC_BAR_W+if self.pet_enabled(){48.0}else{0.0}+self.lyric_focus_space()}
-    fn notice_size(&self,a:&Alert)->(f32,f32) {
+    pub(crate) fn notice_size(&self,a:&Alert)->(f32,f32) {
         if matches!(a.source, crate::extras::AlertSource::MailCode(..)) { return (270.0,60.0); }
-        let (width,height)=if a.meeting.is_some(){(360.0,136.0)}else if a.source==crate::extras::AlertSource::Internal && a.title=="蓝牙设备"{(HUD_W,48.0)}else if a.is_hud(){(HUD_W,38.0)}else{(334.0,44.0)};
+        let compact_chat=a.notification.is_some() && a.messenger().is_some() && (self.compact_notices() || self.effective_minimal());
+        let (width,height)=if compact_chat{(44.0,44.0)}else if a.meeting.is_some(){(360.0,136.0)}else if a.source==crate::extras::AlertSource::Internal && a.title=="蓝牙设备"{(HUD_W,48.0)}else if a.is_hud(){(HUD_W,38.0)}else{(334.0,44.0)};
         (width,height)
     }
     pub fn set_pet(&mut self,enabled:bool) {
@@ -2369,7 +2372,8 @@ impl App {
         if let Some(a)=&hud_active {self.hud_notice=Some(a.clone());}
         self.hud_alpha=anim::approach(self.hud_alpha,if hud_active.is_some(){1.0}else{0.0},if hud_active.is_some(){16.0}else{8.0},dt);
         if hud_active.is_none() && self.hud_alpha<0.003 {self.hud_notice=None;}
-        let notice_target=if !self.notice.as_ref().is_some_and(|a|a.messenger().is_some()) && self.compact_notices()&&(self.notice.is_some()||self.notification_bell().is_some()) {44.0}else{0.0};
+        let compact_platform_chat=self.notice.as_ref().is_some_and(|a|a.notification.is_some()&&a.messenger().is_some())&&self.effective_minimal();
+        let notice_target=if compact_platform_chat || !self.notice.as_ref().is_some_and(|a|a.messenger().is_some()) && self.compact_notices()&&(self.notice.is_some()||self.notification_bell().is_some()) {44.0}else{0.0};
         self.notice_width.target=notice_target;
         if self.compact_notices(){self.notice_width.step(dt);}else{self.notice_width.snap(0.0);self.notice_details=false;}
         self.update_media(env,&ctx);
@@ -2795,7 +2799,9 @@ impl App {
         self.cursor_local = env.cursor.map(|p| base.to_local(p));
 
         let mut top_bar_notice=None;
-        let banner=!self.compact_notices()&&self.notice.is_some()&&!self.open;
+        let notification_banner=self.notice.as_ref().is_some_and(|a|a.notification.is_some()&&a.messenger().is_some());
+        let banner=(!self.compact_notices()||notification_banner)&&self.notice.is_some()&&!self.open;
+        let compact_system_chat=notification_banner&&self.effective_minimal();
         let restoring_lyrics=!self.open&&self.notice.is_none()&&self.island_lyrics_active()&&self.hud_notice.as_ref().is_some_and(|a|a.meeting.is_some()||a.source!=crate::extras::AlertSource::Internal);
         let fading_hud=!self.compact_notices()&&!self.open&&self.hud_notice.as_ref().is_some_and(|a|a.is_hud())&&(banner||self.hud_alpha>0.003);
         if fading_hud {
@@ -2811,6 +2817,12 @@ impl App {
                 let overlay=if interactive {overlay}else{overlay.ghost()};
                 if interactive && a.title=="系统音量" {top_bar_notice=Some(clip);}
                 self.draw_notice(&overlay,panel,&a,&mut cmds);
+            }
+        }else if compact_system_chat {
+            if let Some(a)=self.notice.clone(){
+                let clip=panel.intersect(ui.max_rect());
+                top_bar_notice=Some(clip);
+                self.draw_system_chat_notice(&Card::new(ui,panel.min+Vec2::new(self.pet_space(),0.0),clip),&a,&mut cmds);
             }
         }else if banner {
             if let Some(a)=self.notice.clone(){
@@ -3051,7 +3063,11 @@ impl App {
             repaint_after.min(self.pet.body_frame_delay().unwrap_or(std::time::Duration::MAX))
         } else { repaint_after };
         cmds.append(&mut self.pending);
-        let next_hit=if side {self.side_hit_rect(win,self.progress(),self.page_height.pos).translate(offset)} else {orient(self.hit_rect(cx,top,self.progress()))};
+        let mut next_hit=if side {self.side_hit_rect(win,self.progress(),self.page_height.pos).translate(offset)} else {orient(self.hit_rect(cx,top,self.progress()))};
+        // 系统通知留下的是常驻图标，不是岛体本身。窗口命中区必须同时
+        // 覆盖图标，否则视觉上可见、点击却会被系统当作透明区域穿透。
+        let system_badge=messenger_rect.filter(|_|self.messenger_appear()<=0.02&&self.pending_messengers.iter().any(|u|self.persistent_notification_source(u.source)));
+        if let Some(badge)=system_badge{next_hit=next_hit.union(badge);}
         #[cfg(feature="sdk-js")]
         if page_before!=self.page || !self.open || self.page<PAGE_NAMES.len()
             || self.status_values_blocked(env) {
@@ -3097,8 +3113,8 @@ impl App {
             material_layer,
             resident_clip,
             hit: rel(next_hit),
-            click_hit: rel(self.click_hit_rect(cx,top,self.progress(),next_hit)),
-            click_hit_radius:self.click_hit_radius(self.click_hit_rect(cx,top,self.progress(),next_hit),self.progress()),
+            click_hit: rel(system_badge.map_or_else(||self.click_hit_rect(cx,top,self.progress(),next_hit),|badge|self.click_hit_rect(cx,top,self.progress(),next_hit).union(badge))),
+            click_hit_radius:if system_badge.is_some(){0.0}else{self.click_hit_radius(self.click_hit_rect(cx,top,self.progress(),next_hit),self.progress())},
             page_scroll_area:self.page_scroll_area.or(canvas_scroll).map(rel),
             watch_outside_hover:opening_area_hovered && !inside,
             click_through: minimal_strip && !self.open && self.position_drag.is_none(),
@@ -3274,11 +3290,20 @@ impl App {
         (offset,badge.map(|r|r.translate(offset)),notice.map(|r|r.translate(offset)))
     }
 
+    /// 系统通知创建的未读没有窗口 PID，但仍应在收起态作为独立图标入口显示。
+    pub(crate) fn persistent_notification_source(&self, source: Messenger) -> bool {
+        self.platform_alerts.iter().rev().any(|a|a.messenger()==Some(source)&&a.notification.is_some())
+            || self.notice.as_ref().into_iter().chain(self.alerts.iter().rev().find(|a| a.messenger() == Some(source))).any(|a|
+                a.messenger() == Some(source) && a.notification.is_some())
+    }
     fn messenger_badge_rect(&self,win:Rect,panel:Rect)->Option<Rect>{
-        if self.unread_count()==0 || self.browser_minimal_active && !self.open {return None;}
-        // 完整横幅已包含该来源图标。歌词模式和横幅收起后使用常驻入口。
+        let persistent_system_chat=self.pending_messengers.iter().any(|u|self.persistent_notification_source(u.source));
+        if self.unread_count()==0 || self.browser_minimal_active && !self.open && !persistent_system_chat {return None;}
+        // 完整横幅已包含该来源图标。系统通知的未读占位要在横幅收起后
+        // 继续出现，因此只隐藏原先已有窗口账号的重复入口。
         if !self.open && !self.compact_notices() && self.unread_count()==1 && self.pending_messengers.len()==1
-            && self.notice.as_ref().and_then(|a|a.messenger())==self.pending_messengers.first().map(|u|u.source){return None;}
+            && self.notice.as_ref().and_then(|a|a.messenger())==self.pending_messengers.first().map(|u|u.source)
+            && self.notice.as_ref().is_some_and(|a|a.notification.is_none()){return None;}
         let bounds=self.screen.map_or(win,|screen|screen.intersect(win));
         let appear=self.messenger_appear();
         if appear>0.02 {
@@ -3293,8 +3318,9 @@ impl App {
             let center=Pos2::new(cx,full.top()+inset+height/2.0);
             return Some(Rect::from_center_size(center,Vec2::new(UNREAD_W,height)*appear));
         }
-        // 极简刘海：横幅照常弹出，收起后只留细线，未读不常挂在线条上；展开岛体时在面板旁出现。
-        if self.effective_minimal(){return None;}
+        // 极简刘海：系统通知的未读仍要留可点击图标，否则微信消息会随
+        // 横幅一起消失；普通窗口未读则继续在展开时出现。
+        if self.effective_minimal() && !self.pending_messengers.iter().any(|u|self.persistent_notification_source(u.source)){return None;}
         let scale=self.messenger_stack_appear();
         if scale<0.02 || self.open && (self.calendar.draft.is_some() || self.task_dialog.is_some()){return None;}
         let side_column=self.side() && self.notice.is_none();
@@ -3362,8 +3388,31 @@ impl App {
         }
     }
 
+    /// 极简模式下的系统聊天提示只保留图标和未读入口，不展开成完整横幅。
+    pub(crate) fn draw_system_chat_notice(&mut self,c:&Card,a:&Alert,cmds:&mut Vec<Cmd>){
+        let Some(source)=a.messenger() else{return;};
+        crate::extras::messenger_icon(c,22.0,15.0,source);
+        c.circle(31.0,7.0,2.6,Color32::from_rgb(255,72,72));
+        let button=c.hit(0.0,0.0,44.0,30.0,"messenger-stack").on_hover_text(crate::tr!("查看微信消息", "Open WeChat message"));
+        if button.clicked(){self.open_messenger_or_platform(a.unread.unwrap_or_else(||self.latest_unread(source)),cmds);}
+    }
+    /// 系统通知的会话记录比横幅更长寿；横幅到期后仍可从微信图标打开它。
+    pub(crate) fn remember_platform_alert(&mut self,a:&Alert){
+        if a.notification.is_some() && a.messenger().is_some() {
+            self.platform_alerts.retain(|old|old.notification.as_ref().map(|n|&n.app_id)!=a.notification.as_ref().map(|n|&n.app_id));
+            self.platform_alerts.push_back(a.clone());
+            self.platform_alerts.truncate(8);
+        }
+    }
+    fn open_platform_notification(&self,source:Messenger)->Option<Cmd>{
+        self.notice.as_ref().into_iter().chain(self.alerts.iter().rev()).chain(self.platform_alerts.iter().rev()).find_map(|a|{
+            let notification=a.notification.as_ref().filter(|n|n.accepted&&n.target.as_deref().is_some_and(|target|target.starts_with("bundle:"))&&a.messenger()==Some(source))?;
+            Some(Cmd::OpenNotificationBundle(notification.target.as_deref()?.trim_start_matches("bundle:").into(),a.title.clone()))
+        })
+    }
     /// macOS 通知已有真实 bundle 目标时直接激活客户端；Windows 仍走账号窗口链路。
-    fn open_messenger_or_platform(&mut self,unread:Unread,cmds:&mut Vec<Cmd>){
+    pub(crate) fn open_messenger_or_platform(&mut self,unread:Unread,cmds:&mut Vec<Cmd>){
+        if let Some(command)=self.open_platform_notification(unread.source){cmds.push(command);return;}
         if let Some(notification)=self.notice.as_ref().and_then(|a|a.notification.as_ref())
             .filter(|notice|notice.accepted && notice.target.as_deref().is_some_and(|target|target.starts_with("bundle:")) && notice.app_id.eq_ignore_ascii_case(unread.source.adapter().notification_id)) {
             if let Some(bundle)=notification.target.as_deref().and_then(|target|target.strip_prefix("bundle:")) {

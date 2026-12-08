@@ -1583,6 +1583,10 @@ impl H {
             self.frame(vec![egui::Event::PointerMoved(p)]);
         }
     }
+    fn click_hit_rect_contains(&self, p: Pos2) -> bool {
+        if self.click_hit_radius > 0.0 { crate::shape::rounded_rect_contains(self.click_hit, self.click_hit_radius, p) }
+        else { self.click_hit.contains(p) }
+    }
     fn click(&mut self, p: Pos2) {
         self.cursor = Some(p);
         self.frame(vec![egui::Event::PointerMoved(p)]);
@@ -12586,6 +12590,55 @@ fn mac_notification_center_message_uses_wechat_banner_and_icon() {
     h.frame(vec![]);
     assert!(h.shapes.iter().all(|shape| !matches!(&shape.shape,
         egui::Shape::Text(text) if text.galley.text()=="雾里云java5群")), "关闭后不能残留通用消息横幅");
+}
+
+#[test]
+fn mac_notification_center_wechat_keeps_unread_icon_until_clicked() {
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = H::new();
+    h.app.settings.notifications = true;
+    h.app.settings.wechat_notifications = true;
+    h.app.settings.notification_preview = true;
+    let event = jarvis_platform::notification::NotificationEvent::chat(
+        "macos.usernoted", "WeChat", "微信",
+    )
+    .with_preview("雾里云java5群", "墨竹笙箫: 500", 5_000)
+    .with_target(419, "bundle:com.tencent.xinWeChat");
+    h.app.receive_platform_notification(event);
+    let duration = h.app.notice.as_ref().unwrap().duration;
+    assert!(duration >= 8.0, "微信横幅应停留足够阅读：{duration}");
+    h.t += duration + 0.1;
+    h.frame(vec![]);
+    assert!(h.app.notice.is_none(), "横幅到期后应收起");
+    assert_eq!(h.app.pending_messengers, vec![crate::app::Unread::of(crate::app::Messenger::Wechat)]);
+    let icon = h.ctx.read_response(egui::Id::new(("card", true, "微信"))).expect("微信未读图标应一直保留");
+    h.cmds.clear();
+    h.click(icon.rect.center());
+    assert!(h.click_hit_rect_contains(icon.rect.center()), "图标视觉中心必须在原生命中区内");
+    h.click(icon.rect.center());
+    assert!(h.cmds.contains(&crate::app::Cmd::OpenNotificationBundle("com.tencent.xinWeChat".into(), "雾里云java5群".into())), "点击微信图标应激活客户端：{:?}", h.cmds);
+}
+
+#[test]
+fn mac_notification_center_wechat_dismiss_removes_persistent_icon() {
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = H::new();
+    h.app.settings.notifications = true;
+    h.app.settings.wechat_notifications = true;
+    h.app.settings.notification_preview = true;
+    let event = jarvis_platform::notification::NotificationEvent::chat(
+        "macos.usernoted", "WeChat", "微信",
+    )
+    .with_preview("陌游", "1", 7_000)
+    .with_target(416, "bundle:com.tencent.xinWeChat");
+    h.app.receive_platform_notification(event);
+    h.hover(Pos2::new(WIN_W/2.0,12.0),1.0);
+    h.click_text("关闭");
+    h.frame(vec![]);
+    assert!(h.app.notice.is_none());
+    assert!(h.app.pending_messengers.is_empty(), "明确关闭后不能再留下微信未读图标");
+    assert!(h.app.platform_alerts.is_empty());
+    assert!(h.ctx.read_response(egui::Id::new(("card", true, "微信"))).is_none());
 }
 
 #[test]

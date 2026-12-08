@@ -676,10 +676,12 @@ impl App {
         // 检测源已经在设置层按“每个应用自己的开关”过滤；这里不能再依赖
         // `NotificationApps` 的历史表，否则从未打开过该应用时首条提醒会被吞掉。
         if !mac_notification_center && !self.notification_apps.observe(&accepted.app_id,&accepted.app_name){return;}
-        let unread=if mac_notification_center{None}else{client.map(crate::app::Unread::of)};
+        // MAC 通知中心的消息同样要留下未读入口；它没有窗口 PID，只保存
+        // 可点击的微信来源，不能交给 Windows 窗口探测去清除。
+        let unread=client.map(crate::app::Unread::of);
         if let Some(unread)=unread{self.mark_messenger(unread.source,0,0);}
         self.notification_bell_at=self.t;
-        self.notification_bell_until=self.t+4.5;
+        self.notification_bell_until=self.t+8.0;
         // macOS Notification Center 作为桥接源，同时对已识别的聊天应用
         // 保持 Messenger 身份，让微信气泡、群名和正文进入同一条横幅。
         let source=match client {
@@ -694,12 +696,16 @@ impl App {
             body:accepted.body,
             page:usize::MAX,
             at:alert_at,
-            duration:4.5,
+            duration:8.0,
             bluetooth:None,
             meeting:None,
             unread,
             notification,
         },false);
+        if let Some(alert)=self.notice.as_ref().filter(|a|a.notification.is_some()&&a.messenger().is_some()).cloned()
+            .or_else(||self.alerts.iter().find(|a|a.notification.is_some()&&a.messenger().is_some()).cloned()) {
+            self.remember_platform_alert(&alert);
+        }
         // 启动首帧只排了铃铛时，MAC 真实聊天横幅应立即占岛。
         if mac_notification_center && client.is_some() && self.notice.is_none() {
             self.notice=self.alerts.pop_front();
@@ -738,8 +744,8 @@ impl App {
         self.notification_bell_at=self.t;self.notification_bell_until=self.t+4.5;
     }
     pub(crate) fn tick_alerts(&mut self) {
-        // Hub 已执行应用开关和正文保护；SystemToast 不能因 Windows 专属
-        // 应用注册表缺失而被清掉（macOS Notification Center 同样用它）。
+        // Hub 已执行应用开关和正文保护；系统通知产生的无窗口占位也不能
+        // 因 Windows 专属应用注册表缺失而被清掉。
         self.pending_messengers.retain(|u|u.source.enabled(&self.settings));
         let allowed=|a:&Alert|match &a.source {
             AlertSource::Internal=>!self.fullscreen_hidden || a.health().is_none(),
@@ -777,7 +783,7 @@ impl App {
         }
     }
     pub(crate) fn draw_notice(&mut self, c:&Card,panel:Rect,a:&Alert,_cmds:&mut Vec<Cmd>){
-        let nc=c.clipped(0.0,0.0,panel.width(),panel.height());
+        let nc=c.clipped(0.0,0.0,panel.width().max(360.0),panel.height());
         #[cfg(windows)]
         if let AlertSource::Plugin { source, id } = &a.source {
             self.draw_plugin_notice_banner(&nc, a, source, id, _cmds);
@@ -806,15 +812,21 @@ impl App {
             nc.circle(31.0,14.0,2.6,Color32::from_rgb(255,72,72));
             nc.centered_text(44.0,14.0,a.display_title(),11.0,W::Semibold,theme::WHITE,H::Left);
             nc.centered_text(44.0,30.0,&nc.fit(&a.display_body(),10.5,W::Regular,154.0),10.5,W::Regular,theme::GRAY,H::Left);
-            if notice_button(&nc,206.0,12.0,52.0,crate::tr!("查看", "View"),"messenger-view"){
+            let view_x=206.0;
+            if notice_button(&nc,view_x,12.0,52.0,crate::tr!("查看", "View"),"messenger-view"){
                 if let Some(notification)=a.notification.as_ref().filter(|notice|notice.accepted && notice.target.as_deref().is_some_and(|target|target.starts_with("bundle:"))) {
                     _cmds.push(Cmd::OpenNotificationBundle(notification.target.as_deref().unwrap().trim_start_matches("bundle:").into(),a.title.clone()));
                 } else {
                     _cmds.push(Cmd::ViewMessenger(a.unread.unwrap_or_else(||self.latest_unread(source))));
                 }
             }
-            if notice_button(&nc,265.0,12.0,52.0,crate::tr!("关闭", "Dismiss"),"messenger-dismiss"){
+            let close_x=265.0;
+            if notice_button(&nc,close_x,12.0,52.0,crate::tr!("关闭", "Dismiss"),"messenger-dismiss"){
                 if source.adapter().dismiss_unread{if let Some(unread)=a.unread{self.discard_unread(unread);}}
+                if a.notification.is_some() {
+                    self.pending_messengers.retain(|u|u.source!=source);
+                    self.platform_alerts.retain(|old|old.messenger()!=Some(source));
+                }
                 self.notice=None;self.notification_bell_until=0.0;
             }
             return;
