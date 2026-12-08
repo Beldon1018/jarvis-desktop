@@ -335,6 +335,10 @@ pub fn dock_label(dock: Dock) -> &'static str {
 pub const ISLAND_SIZE_MIN: u32 = 80;
 pub const ISLAND_SIZE_MAX: u32 = 140;
 pub const ISLAND_SIZE_STEP: u32 = 5;
+/// 首次启动的可读尺寸。之后仍可自由缩放到 80%–140%。
+pub const DEFAULT_ISLAND_SIZE: u32 = 120;
+/// 外观默认值的迁移版本，避免旧配置里的 100% 永远覆盖新默认值。
+pub const APPEARANCE_REVISION: u8 = 1;
 /// 水平位置：-100 = 最左，0 = 居中，100 = 最右（按可移动范围的百分比）。
 pub const ISLAND_OFFSET_MAX: i32 = 100;
 
@@ -402,6 +406,7 @@ pub struct Settings {
     pub island_shape: IslandShape,
     pub glass_blur: bool,
     pub island_size: u32,
+    pub appearance_revision: u8,
     pub island_offset: i32,
     /// OLED 像素偏移：岛体收起静止时沿停靠边缓慢移动几个像素，减轻 OLED 静态显示留下的痕迹。
     /// 默认关闭，开启后也不改动 `island_offset`。
@@ -448,8 +453,6 @@ pub struct Settings {
     /// 接上电源、充满、电量偏低时在岛上提示。
     pub bluetooth_battery_notifications: bool,
     pub read_notifications: bool,
-    /// 本地 HTTP 桥接器；只监听 loopback，配套一次性会话令牌。
-    pub notification_bridge: bool,
     pub wechat_notifications: bool,
     pub wecom_notifications: bool,
     pub feishu_notifications: bool,
@@ -525,7 +528,8 @@ impl Default for Settings {
             skin: Skin::Classic,
             island_shape: IslandShape::Notch,
             glass_blur: true,
-            island_size: 100,
+            island_size: DEFAULT_ISLAND_SIZE,
+            appearance_revision: APPEARANCE_REVISION,
             island_offset: 0,
             oled_shift: false,
             dock: Dock::Top,
@@ -566,7 +570,6 @@ impl Default for Settings {
             bluetooth_resident_custom: false,
             bluetooth_battery_notifications: true,
             read_notifications: false,
-            notification_bridge: false,
             wechat_notifications: false,
             wecom_notifications: false,
             feishu_notifications: false,
@@ -702,6 +705,7 @@ impl Settings {
     pub fn load() -> Self {
         let mut s = Self::default();
         let mut resident_custom_seen = false;
+        let mut appearance_revision_seen = false;
         let mut performance_temperature = None;
         for (k, v) in read_kv(&config_dir().join("settings.txt")) {
             match k.as_str() {
@@ -721,7 +725,14 @@ impl Settings {
                 "island_shape" => s.island_shape = IslandShape::parse(&v),
                 "dock" => s.dock = Dock::parse(&v),
                 "glass_blur" => s.glass_blur = v != "0",
-                "island_size" => s.island_size = island_size_value(v.parse::<u32>().unwrap_or(100)),
+                "appearance_revision" => {
+                    appearance_revision_seen = true;
+                    s.appearance_revision = v.parse::<u8>().unwrap_or(APPEARANCE_REVISION);
+                }
+                "island_size" => {
+                    s.island_size =
+                        island_size_value(v.parse::<u32>().unwrap_or(DEFAULT_ISLAND_SIZE))
+                }
                 "island_offset" => {
                     s.island_offset = v
                         .parse::<i32>()
@@ -811,7 +822,8 @@ impl Settings {
                     }
                 }
                 "read_notifications" => s.read_notifications = v == "1",
-                "notification_bridge" => s.notification_bridge = v == "1",
+                // 旧版本内置的本地 HTTP 桥接已移除；旧配置键直接忽略。
+                "notification_bridge" => {}
                 "wechat_notifications" => s.wechat_notifications = v == "1",
                 "wecom_notifications" => s.wecom_notifications = v == "1",
                 "feishu_notifications" => s.feishu_notifications = v == "1",
@@ -921,6 +933,14 @@ impl Settings {
         }
         s.performance_temperature = performance_temperature
             .unwrap_or(s.performance_metrics & crate::performance::Metric::TEMPERATURE_MASK != 0);
+        // 旧版默认 100% 在 Mac 上确实偏小。只迁移一次旧默认值；
+        // 用户自己保存过的其它尺寸不会被覆盖。
+        if !appearance_revision_seen {
+            if s.island_size == 100 {
+                s.island_size = DEFAULT_ISLAND_SIZE;
+            }
+            s.appearance_revision = APPEARANCE_REVISION;
+        }
         if !s.visible_pages.contains(&true) {
             s.visible_pages[0] = true;
         }
@@ -956,6 +976,10 @@ impl Settings {
                 (
                     "island_size".into(),
                     island_size_value(self.island_size).to_string(),
+                ),
+                (
+                    "appearance_revision".into(),
+                    APPEARANCE_REVISION.to_string(),
                 ),
                 (
                     "island_offset".into(),
@@ -1073,10 +1097,6 @@ impl Settings {
                 (
                     "read_notifications".into(),
                     (self.read_notifications as u8).to_string(),
-                ),
-                (
-                    "notification_bridge".into(),
-                    (self.notification_bridge as u8).to_string(),
                 ),
                 (
                     "wechat_notifications".into(),
@@ -1506,11 +1526,46 @@ mod tests {
                 s.island_scale(),
                 s.island_offset_ratio()
             ),
-            (Skin::Classic, true, 1.0, 0.0)
+            (Skin::Classic, true, 1.2, 0.0)
         );
         s.island_size = 125;
         s.island_offset = -250;
         assert_eq!((s.island_scale(), s.island_offset_ratio()), (1.25, -1.0));
+    }
+
+    #[test]
+    fn legacy_default_island_size_migrates_to_readable_scale_once() {
+        let _guard = crate::ui_tests::ENV_LOCK
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "jarvis-island-size-migration-{}-{nonce}",
+            std::process::id()
+        ));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("settings.txt");
+        fs::write(&path, b"island_size=100\n").unwrap();
+
+        let previous = std::env::var_os("JARVIS_DATA_DIR");
+        std::env::set_var("JARVIS_DATA_DIR", &dir);
+        let mut migrated = Settings::load();
+        assert_eq!(migrated.island_size, DEFAULT_ISLAND_SIZE);
+        assert_eq!(migrated.appearance_revision, APPEARANCE_REVISION);
+        migrated.island_size = 100;
+        migrated.save();
+        let manual_100 = Settings::load();
+        match previous {
+            Some(previous) => std::env::set_var("JARVIS_DATA_DIR", previous),
+            None => std::env::remove_var("JARVIS_DATA_DIR"),
+        }
+        fs::remove_file(path).unwrap();
+        fs::remove_dir(dir).unwrap();
+
+        assert_eq!(manual_100.island_size, 100, "迁移只能覆盖旧默认值一次");
     }
 
     #[test]

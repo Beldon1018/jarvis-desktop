@@ -53,7 +53,6 @@ mod task_picker;
 pub mod model;
 pub mod locale;
 pub(crate) mod notification_hub;
-pub mod notification_ingress;
 pub(crate) mod platform;
 pub mod renderer;
 #[cfg(all(windows, feature = "sdk-material"))]

@@ -2817,7 +2817,7 @@ impl App {
                                     // 给百分比和恢复按钮留出空间，宽窗口仍使用原来的轨道长度。
                                     ui.spacing_mut().slider_width=(ui.available_width()-150.0).clamp(64.0,180.0);
                                     island_size_slider(ui,&mut self.settings.island_size);
-                                    if ui.add_enabled(self.settings.island_size!=100,egui::Button::new(crate::tr!("恢复默认", "Reset"))).clicked(){self.settings.island_size=100;}
+                                    if ui.add_enabled(self.settings.island_size!=model::DEFAULT_ISLAND_SIZE,egui::Button::new(crate::tr!("恢复默认", "Reset"))).clicked(){self.settings.island_size=model::DEFAULT_ISLAND_SIZE;}
                                 }).response
                             });
                             settings_hint(ui,crate::tr!("只影响岛体，放大后文字和图标依旧清晰。", "Resize the island while keeping its text and icons sharp."));
@@ -3115,10 +3115,6 @@ impl App {
                                 }
                                 sub(ui,crate::tr!("显示通知正文", "Show Notification Text"),crate::tr!("适用于已获授权的应用通知；屏幕共享时建议关闭", "Applies to authorized app notifications. Turn off when sharing your screen."),&mut self.settings.notification_preview);
                                 ui.separator();
-                                setting_row(ui,crate::tr!("本地应用桥接", "Local app bridge"),crate::tr!("允许本机聊天桥接器通过带令牌的 loopback HTTP 接口投递通知；不监听局域网", "Allow local chat bridges to deliver notifications over token-authenticated loopback HTTP. No LAN listener."),&mut self.settings.notification_bridge);
-                                if self.settings.notification_bridge {
-                                    settings_hint(ui,crate::tr!("接口：POST http://127.0.0.1:动态端口/notification；端口、令牌与示例写入本机数据目录的 notification-bridge.json，仅监听 loopback。", "Endpoint: POST http://127.0.0.1:<dynamic-port>/notification. The port, token, and example are written to notification-bridge.json in the local data folder; the listener is loopback-only."));
-                                }
                                 if caps.notification_reader {
                                     // 收到过通知的应用可能有几十个：默认收起，展开后用可点选的标签排成几行，不再一应用一行。
                                     let before_apps=self.notification_apps.items.clone();

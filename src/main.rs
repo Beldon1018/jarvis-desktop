@@ -133,39 +133,12 @@ struct Shell {
     quota_at: PollClock,
     #[cfg(target_os = "macos")]
     mac_chat_notifications: jarvis_macos::notification::MacChatProvider,
-    notification_ingress: Option<jarvis::notification_ingress::Ingress>,
     notification_at: PollClock,
 }
 
 fn module_off() -> &'static str { jarvis::tr!("该功能已在「页面管理」中关闭", "This feature is disabled in Pages") }
 
 impl Shell {
-    /// 按模块开关启停后台服务：关闭的模块不保留任何线程，重新开启时从头对齐配置。
-    fn reconcile_notification_ingress(&mut self,ctx:&egui::Context){
-        if !self.app.settings.notification_bridge {
-            self.notification_ingress=None;
-            std::env::remove_var(jarvis::notification_ingress::PORT_ENV);
-            std::env::remove_var(jarvis::notification_ingress::TOKEN_ENV);
-            let _=std::fs::remove_file(jarvis::model::config_dir().join("notification-bridge.json"));
-            return;
-        }
-        if self.notification_ingress.is_none() {
-            let repaint=ctx.clone();
-            match jarvis::notification_ingress::start_with_loopback(move||repaint.request_repaint()) {
-                Ok(ingress)=>{
-                    let port=ingress.port;
-                    let token=ingress.token.clone();
-                    std::env::set_var(jarvis::notification_ingress::PORT_ENV,port.to_string());
-                    std::env::set_var(jarvis::notification_ingress::TOKEN_ENV,&token);
-                    let dir=jarvis::model::config_dir();
-                    let _=std::fs::create_dir_all(&dir);
-                    let _=jarvis::model::atomic_write(&dir.join("notification-bridge.json"),format!(r#"{{"endpoint":"http://127.0.0.1:{port}/notification","token":"{token}"}}"#).as_bytes());
-                    self.notification_ingress=Some(ingress);
-                }
-                Err(error)=>self.app.say(jarvis::tr!("本地通知接入启动失败：{error}", "Local notification ingress failed: {error}";)),
-            }
-        }
-    }
     fn reconcile_modules(&mut self,ctx:&egui::Context){
         let mail_on=self.app.module_on(app::MAIL_PAGE);
         if mail_on!=self.mail.is_some() {self.mail=mail_on.then(jarvis::mail::Service::start);self.mail_sig=None;}
@@ -356,7 +329,8 @@ impl Shell {
         #[cfg(windows)] let system_state=jarvis::system::Snapshot::default();
         #[cfg(windows)] let system_rx=jarvis::system::observe(cc.egui_ctx.clone(),system_state.clone(),initial_input);
         // 岛体大小只作用于主窗口，在首帧之前生效，避免启动时先按 100% 闪一下。
-        #[cfg(windows)] eframe::set_root_viewport_scale(app.settings.island_scale());
+        // 该缩放会按真实物理像素重新栅格化文字和矢量，Mac 与 Windows 共用。
+        eframe::set_root_viewport_scale(app.settings.island_scale());
         #[cfg(windows)]
         let native = {
             let mut window = jarvis::native::Window::new(cc);
@@ -509,7 +483,6 @@ impl Shell {
             quota: jarvis::quota::Service::start(), quota_sig: None, quota_at: PollClock::default(),
             #[cfg(target_os = "macos")]
             mac_chat_notifications: jarvis_macos::notification::MacChatProvider::new(),
-            notification_ingress: None,
             notification_at: PollClock::default(),
         }
     }
@@ -602,8 +575,10 @@ impl Shell {
         let cursor=desktop_cursor.map(|(x,y)|Pos2::new(x as f32/ppp-origin.x,y as f32/ppp-origin.y))
             .filter(|_|!self.native.as_ref().is_some_and(|w|w.holding_through_strip()));
         #[cfg(target_os = "macos")]
+        let ui_scale=self.app.settings.island_scale();
+        #[cfg(target_os = "macos")]
         let cursor=ctx.input(|input|input.pointer.hover_pos()).or_else(||{
-            desktop_cursor.map(|(x,y)|Pos2::new(x as f32-origin.x,y as f32-origin.y))
+            desktop_cursor.map(|(x,y)|Pos2::new((x as f32-origin.x)/ui_scale,(y as f32-origin.y)/ui_scale))
         });
         #[cfg(all(not(windows),not(target_os = "macos")))]
         let cursor=ctx.input(|input|input.pointer.hover_pos());
@@ -614,7 +589,7 @@ impl Shell {
         });
         #[cfg(target_os = "macos")]
         let screen=self.placed_bounds.map(|b|{
-            egui::Rect::from_min_max(Pos2::new(b.left as f32-origin.x,b.top as f32-origin.y),Pos2::new(b.right as f32-origin.x,b.bottom as f32-origin.y))
+            egui::Rect::from_min_max(Pos2::new((b.left as f32-origin.x)/ui_scale,(b.top as f32-origin.y)/ui_scale),Pos2::new((b.right as f32-origin.x)/ui_scale,(b.bottom as f32-origin.y)/ui_scale))
         });
         #[cfg(all(not(windows),not(target_os = "macos")))]
         let screen=None;
@@ -792,7 +767,7 @@ impl eframe::App for Shell {
             );
         }
         // 设置里改了岛体大小：下一帧起主窗口按新倍率栅格化，定位逻辑随像素比变化同步调整画布。
-        #[cfg(windows)] eframe::set_root_viewport_scale(self.app.settings.island_scale());
+        eframe::set_root_viewport_scale(self.app.settings.island_scale());
         #[cfg(windows)]
         self.poll_tray();
         #[cfg(windows)]
@@ -878,6 +853,7 @@ impl eframe::App for Shell {
                 self.placement_at=PollClock::now();
             }
             let offset=self.app.placement_offset();
+            let ui_scale=self.app.settings.island_scale();
             let placement_key=(self.app.settings.display_id.clone(),(offset*10000.0).round() as i32,
                 self.app.settings.dock,self.app.settings.avoids_top_bar(),
                 (self.mac_window_size.x.round() as i32,self.mac_window_size.y.round() as i32));
@@ -888,11 +864,11 @@ impl eframe::App for Shell {
                     let desired=self.mac_window_size;
                     let origin=if self.app.settings.dock.is_side() {
                         jarvis::display_layout::side_origin(bounds,self.app.settings.dock,
-                            (desired.x,desired.y),jarvis::side_dock::SIDE_HALF_EXTENT,1.0,offset)
+                            (jarvis::side_dock::SIDE_W,jarvis::side_dock::SIDE_H),jarvis::side_dock::SIDE_HALF_EXTENT,ui_scale,offset)
                     } else {
                         jarvis::display_layout::horizontal_origin_for_width(bounds,self.app.settings.dock,
-                            1.0,offset,app::WIN_W).map(|(panel_x,y)|{
-                            let island_center=panel_x as f32+app::WIN_W/2.0;
+                            ui_scale,offset,app::WIN_W).map(|(panel_x,y)|{
+                            let island_center=panel_x as f32+app::WIN_W*ui_scale/2.0;
                             let x=(island_center-desired.x/2.0).round() as i32;
                             let y=if self.app.settings.dock==jarvis::model::Dock::Bottom {
                                 bounds.bottom-desired.y.round() as i32
@@ -904,7 +880,7 @@ impl eframe::App for Shell {
                         self.win_x=x as f32;
                         self.win_y=y as f32;
                         self.placed_bounds=Some(bounds);
-                        self.placement_scale=1.0;
+                        self.placement_scale=ui_scale;
                         self.placement_key=placement_key;
                         self.placed=true;
                         ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(x as f32,y as f32)));
@@ -933,12 +909,6 @@ impl eframe::App for Shell {
         }
         #[cfg(not(target_os = "macos"))]
         let _=&self.notification_at;
-        if let Some(ingress)=&self.notification_ingress {
-            while let Some(event)=ingress.try_recv(){
-                self.app.receive_platform_notification(event);
-                ctx.request_repaint();
-            }
-        }
         #[cfg(target_os = "macos")]
         if let Some(receiver)=&self.bt_rx {
             while let Ok(found)=receiver.try_recv() {
@@ -1109,7 +1079,6 @@ impl eframe::App for Shell {
         #[cfg(windows)]
         if self.native.as_ref().is_some_and(|w|w.page_scroll_cancelled()) {self.app.cancel_page_scroll();}
         self.reconcile_modules(ctx);
-        self.reconcile_notification_ingress(ctx);
         mark!("模块对齐");
         // v0.5.5 邮件：开关 / 间隔 / 账号清单变了就重新对齐收信线程，再把事件交给界面。
         // 每帧只比较不复制，确有变化时才复制账号清单。
@@ -1169,7 +1138,7 @@ impl eframe::App for Shell {
                 #[cfg(windows)]
                 let size=if self.app.settings.dock.is_side() {egui::vec2(jarvis::side_dock::SIDE_W,jarvis::side_dock::SIDE_H)} else {egui::vec2(width,app::WIN_H)};
                 #[cfg(target_os = "macos")]
-                let size=self.mac_window_size;
+                let size=if self.app.settings.dock.is_side() {egui::vec2(jarvis::side_dock::SIDE_W,jarvis::side_dock::SIDE_H)} else {egui::vec2(app::WIN_W,app::WIN_H)};
                 #[cfg(all(not(windows),not(target_os = "macos")))]
                 let size=if self.app.settings.dock.is_side() {egui::vec2(jarvis::side_dock::SIDE_W,jarvis::side_dock::SIDE_H)} else {egui::vec2(width,app::WIN_H)};
                 let win = egui::Rect::from_min_size(ui.max_rect().min,size);
@@ -1184,10 +1153,11 @@ impl eframe::App for Shell {
         let Some(mut out) = out else { return };
         #[cfg(target_os = "macos")]
         {
+            let ui_scale=self.app.settings.island_scale();
             let desired=if self.app.settings.dock.is_side() {
-                egui::vec2(jarvis::side_dock::SIDE_W,jarvis::side_dock::SIDE_H)
+                egui::vec2(jarvis::side_dock::SIDE_W,jarvis::side_dock::SIDE_H)*ui_scale
             } else {
-                egui::vec2(app::WIN_W,app::WIN_H)
+                egui::vec2(app::WIN_W,app::WIN_H)*ui_scale
             };
             if (desired.x-self.mac_window_size.x).abs()>0.5 || (desired.y-self.mac_window_size.y).abs()>0.5 {
                 self.mac_window_size=desired;
@@ -1196,28 +1166,25 @@ impl eframe::App for Shell {
                 ctx.request_repaint();
             }
             let origin=Pos2::new(self.win_x,self.win_y);
-            let cursor=desktop_cursor().map(|(x,y)|Pos2::new(x as f32,y as f32)-origin.to_vec2());
+            let cursor=desktop_cursor().map(|(x,y)|(Pos2::new(x as f32,y as f32)-origin.to_vec2())/ui_scale);
             let mut interactive_bounds=out.hit;
             for rect in [out.notice_hit,out.file_drop_zone,out.page_scroll_area].into_iter().flatten() {
                 interactive_bounds=interactive_bounds.union(rect);
             }
-            let mut interactive=!out.click_through && cursor.is_some_and(|p| {
-                if out.click_hit_radius>0.0 {
-                    jarvis::shape::rounded_rect_contains(out.click_hit,out.click_hit_radius,p)
-                } else {
-                    out.click_hit.contains(p)
-                }
-            });
-            interactive|=cursor.is_some_and(|p| {
-                [out.notice_hit,out.file_drop_zone,out.page_scroll_area]
-                    .into_iter().flatten().any(|rect|rect.contains(p))
-            });
+            let dragging_files=ctx.input(|input|!input.raw.hovered_files.is_empty());
+            let interactive=cursor.is_some_and(|p|out.accepts_pointer(p)
+                || dragging_files && out.file_drop_zone.is_some_and(|rect|rect.contains(p)));
             let ignore=cursor.is_none_or(|_|!interactive);
             if let Some(window)=&mut self.mac_window {
+                // 每帧强制写入，避免 winit 在窗口状态变化后把 ignoresMouseEvents
+                // 恢复成 false，导致岛体周围的透明区域偷偷拦截点击。
                 window.set_ignores_mouse_events(ignore);
-                if window.ignores_mouse_events() {
-                    let near=cursor.is_some_and(|p|interactive_bounds.expand(80.0).contains(p));
-                    out.repaint_after=out.repaint_after.min(Duration::from_millis(if near {16}else{50}));
+                let inside_window=cursor.is_some_and(|p|out.region.expand(2.0).contains(p));
+                let near=cursor.is_some_and(|p|interactive_bounds.expand(80.0).contains(p));
+                if inside_window || near {
+                    out.repaint_after=out.repaint_after.min(Duration::from_millis(16));
+                } else if window.ignores_mouse_events() {
+                    out.repaint_after=out.repaint_after.min(Duration::from_millis(50));
                 }
             }
         }
@@ -2067,7 +2034,15 @@ fn disable_material(app: &mut App, ctx: &egui::Context, error: String, _installe
 
 
 
+/// 清掉已移除的本地 HTTP 桥接留下的描述文件和环境变量。
+fn remove_legacy_notification_bridge() {
+    std::env::remove_var("JARVIS_NOTIFICATION_PORT");
+    std::env::remove_var("JARVIS_NOTIFICATION_TOKEN");
+    let _ = std::fs::remove_file(jarvis::model::config_dir().join("notification-bridge.json"));
+}
+
 fn run() -> eframe::Result<()> {
+    remove_legacy_notification_bridge();
     // 自动重启或「立即重启」拉起的新进程：先等旧进程退出，再做单实例检查。
     diagnostics::wait_for_previous_instance();
     #[cfg(target_os = "macos")]

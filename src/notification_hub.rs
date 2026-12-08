@@ -1,6 +1,6 @@
 //! 跨平台消息提醒的统一入口与安全边界。
 //!
-//! 平台适配器、聊天应用桥接器和本地 HTTP 接入都投递 `NotificationEvent`，
+//! 各平台适配器都投递 `NotificationEvent`，
 //! 这里统一做设置过滤、去重、正文保护和点击动作解析。UI 不再关心消息来自
 //! Windows 通知中心、macOS Accessibility 还是第三方聊天适配器。
 

@@ -10,7 +10,7 @@ Windows、macOS 和聊天应用桥接器使用同一套提醒事件、过滤、�
 ```text
 Windows 通知中心 ─┐
 macOS 通知中心对象 ─┼→ NotificationEvent → NotificationHub → AlertSource / 岛上通知
-本地桥接 HTTP ────┘
+后续平台适配器 ───┘
 ```
 
 `NotificationHub` 统一完成：
@@ -27,7 +27,7 @@ macOS 通知中心对象 ─┼→ NotificationEvent → NotificationHub → Ale
 
 ```json
 {
-  "source_id": "local.bridge",
+  "source_id": "macos.usernoted",
   "app_id": "QQ",
   "app_name": "QQ",
   "kind": "Chat",
@@ -45,39 +45,6 @@ macOS 通知中心对象 ─┼→ NotificationEvent → NotificationHub → Ale
 ```
 
 `preview_available=false` 时即便设置了显示正文，也会显示“收到新通知 · 内容已隐藏”。
-
-## 本地 HTTP 接入
-
-用户打开“本地应用桥接”后：
-
-- 只绑定 `127.0.0.1`，动态端口
-- 每次启动生成一次性随机令牌
-- 接口：`POST /notification`
-- 请求头：`Authorization: Bearer <token>`
-- 请求体上限：32 KiB
-- 端口、令牌和 endpoint 写入本机数据目录的 `notification-bridge.json`
-- 当前进程同时提供 `JARVIS_NOTIFICATION_PORT` /
-  `JARVIS_NOTIFICATION_TOKEN` 环境变量
-
-桥接器示例：
-
-```bash
-curl -fsS \
-  -H "Authorization: Bearer $JARVIS_NOTIFICATION_TOKEN" \
-  -H "Content-Type: application/json" \
-  --data '{
-    "app_id": "QQ",
-    "app_name": "QQ",
-    "title": "张三",
-    "body": "下午三点开会",
-    "preview": true,
-    "dedupe_key": "qq:42:1"
-  }' \
-  "http://127.0.0.1:$JARVIS_NOTIFICATION_PORT/notification"
-```
-
-当前 HTTP 输入使用 JSON 字段 `preview` 表示是否有正文；内部协议字段名为
-`preview_available`。
 
 ## macOS 第一阶段
 
@@ -100,8 +67,7 @@ macOS 没有公开的个人聊天消息读取 API。当前只实现：
 每个聊天适配器实现同样的入口：
 
 1. 官方 Webhook / 事件订阅
-2. 本地桥接协议
-3. `NotificationEvent` → `NotificationHub`
-4. 设置页显示真实状态和权限要求
+2. `NotificationEvent` → `NotificationHub`
+3. 设置页显示真实状态和权限要求
 
 不在 UI 层直接调用具体聊天软件，也不在平台层复制通知过滤逻辑。

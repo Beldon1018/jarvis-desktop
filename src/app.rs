@@ -316,6 +316,25 @@ pub struct FrameOut {
     pub cmds: Vec<Cmd>,
 }
 
+impl FrameOut {
+    /// 主窗口是否应接收这一点的鼠标事件。透明画布和圆角外区域必须放行，
+    /// 通知、文件接收和续滚区域则独立于岛体轮廓参与命中。
+    pub fn accepts_pointer(&self, point: Pos2) -> bool {
+        let body = !self.click_through
+            && if self.click_hit_radius > 0.0 {
+                crate::shape::rounded_rect_contains(self.click_hit, self.click_hit_radius, point)
+            } else {
+                self.click_hit.contains(point)
+            };
+        // 文件拖放区只在系统正在拖文件时由外壳临时加入命中；平时绝不
+        // 因为它常驻存在就拦住岛体周围的透明桌面。
+        body || [self.notice_hit, self.page_scroll_area]
+            .into_iter()
+            .flatten()
+            .any(|rect| rect.contains(point))
+    }
+}
+
 pub(crate) use jarvis_features::focus::{Phase, Pomo};
 
 /// 本地歌词（酷狗、汽水）每 5 秒复查，最多约 1 分钟；网络失败每 30 秒重试，最多约 5 分钟。手动点重试会重新计数。

@@ -1753,6 +1753,8 @@ fn island_position_drag_crosses_shared_edge_and_persists_target(){
         Display{id:"B".into(),label:"右屏".into(),bounds:b,work:b,auto_bottom:0,primary:false,dpi:144,refresh_millihertz:60_000},
     ];
     h.app.settings.display_id="A".into();
+    // 该用例验证跨屏 DPI，不叠加新的默认可读缩放。
+    h.app.settings.island_size=100;
     h.app.settings.save();
     let start=island_drag_header(&mut h,a,1.0);
     island_drag_frame(&mut h,a,1.0,Some(start),Some(true));
@@ -9953,6 +9955,26 @@ fn collapsed_hit_area_matches_the_visible_rounded_body(){
     assert!(!crate::shape::rounded_rect_contains(h.click_hit,h.click_hit_radius,corner),"圆角外透明像素不能接收点击");
     assert!(crate::shape::rounded_rect_contains(h.click_hit,h.click_hit_radius,h.click_hit.center()));
     assert!(!h.click_hit.contains(Pos2::new(h.click_hit.center().x,h.click_hit.bottom()+0.5)));
+}
+
+#[test]
+fn transparent_space_around_the_island_passes_mouse_clicks_through() {
+    let _guard=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());
+    let mut h=H::new();
+    for _ in 0..30 { h.frame(vec![]); }
+    let win=Rect::from_min_size(Pos2::ZERO,Vec2::new(WIN_W,WIN_H));
+    let raw=egui::RawInput{screen_rect:Some(win),time:Some(h.t),..Default::default()};
+    let mut captured=None;
+    let _=h.ctx.run(raw,|ctx|{
+        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ctx,|ui|{
+            captured=Some(h.app.frame(ui,win,&Env{t:h.t,..Default::default()}));
+        });
+    });
+    let out=captured.expect("应生成原生交互范围");
+    assert!(out.accepts_pointer(out.click_hit.center()),"岛体本身必须可点击");
+    assert!(!out.accepts_pointer(Pos2::new(out.click_hit.right()+8.0,out.click_hit.center().y)),"岛体右侧透明留白必须穿透");
+    assert!(!out.accepts_pointer(Pos2::new(out.click_hit.center().x,out.click_hit.bottom()+8.0)),"岛体下方透明留白必须穿透");
+    assert!(out.region.contains(out.click_hit.center()),"可见岛体应包含在原生窗口范围内");
 }
 
 #[test]

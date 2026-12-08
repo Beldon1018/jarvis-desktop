@@ -52,9 +52,8 @@ impl NativeWindow {
     }
 
     pub fn set_ignores_mouse_events(&mut self, ignore: bool) {
-        if self.ignores_mouse == ignore {
-            return;
-        }
+        // winit/AppKit 可能在窗口激活或尺寸变化时重设该属性。缓存只用于
+        // 读取当前期望值，不能阻止我们每帧把正确状态重新写回窗口。
         unsafe {
             let _: () = msg_send![self.window, setIgnoresMouseEvents: ignore];
         }
