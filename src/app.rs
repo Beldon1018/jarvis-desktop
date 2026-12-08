@@ -3431,7 +3431,11 @@ impl App {
     }
     /// macOS 通知已有真实 bundle 目标时直接激活客户端；Windows 仍走账号窗口链路。
     pub(crate) fn open_messenger_or_platform(&mut self,unread:Unread,cmds:&mut Vec<Cmd>){
-        if let Some(command)=self.open_platform_notification(unread.source){cmds.push(command);return;}
+        if let Some(command)=self.open_platform_notification(unread.source){
+            self.mark_platform_notification_opened(unread.source);
+            cmds.push(command);
+            return;
+        }
         if let Some(notification)=self.notice.as_ref().and_then(|a|a.notification.as_ref())
             .filter(|notice|notice.accepted && notice.target.as_deref().is_some_and(|target|target.starts_with("bundle:")) && notice.app_id.eq_ignore_ascii_case(unread.source.adapter().notification_id)) {
             if let Some(bundle)=notification.target.as_deref().and_then(|target|target.strip_prefix("bundle:")) {

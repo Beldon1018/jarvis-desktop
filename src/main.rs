@@ -905,6 +905,14 @@ impl eframe::App for Shell {
                     ctx.request_repaint();
                 }
             }
+            if !self.app.pending_messengers.is_empty() {
+                if let Some(app_id)=self.mac_chat_notifications.frontmost_chat_app() {
+                    if let Some(client)=app::Messenger::from_notification_id(app_id) {
+                        self.app.mark_platform_notification_opened(client);
+                        ctx.request_repaint();
+                    }
+                }
+            }
             ctx.request_repaint_after(Duration::from_millis(500));
         }
         #[cfg(not(target_os = "macos"))]

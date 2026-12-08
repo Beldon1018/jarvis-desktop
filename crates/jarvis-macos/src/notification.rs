@@ -57,6 +57,14 @@ impl MacChatProvider {
         self.open_bundle(app.bundle, app.display_name)
     }
 
+    /// 当前位于前台的本机聊天应用。用户直接在微信里点完消息时，
+    /// 外壳据此清掉岛上已没有意义的未读入口。
+    pub fn frontmost_chat_app(&self) -> Option<&'static str> {
+        let frontmost = NSWorkspace::sharedWorkspace().frontmostApplication()?;
+        let bundle = frontmost.bundleIdentifier()?.to_string();
+        CHAT_APPS.iter().find(|app| app.bundle == bundle).map(|app| app.app_id)
+    }
+
     pub fn open_bundle(&self, bundle: &str, name: &str) -> Result<(), String> {
         let running = running_app(bundle).ok_or_else(|| format!("{} 未运行", name))?;
         if running.activateWithOptions(NSApplicationActivationOptions::ActivateAllWindows) {

@@ -604,6 +604,13 @@ impl App {
         self.alerts.retain(|notice|!matches(notice));
         if self.notice.as_ref().is_some_and(matches){self.notice=None;self.notification_bell_until=0.0;}
     }
+    /// 用户已经点开某个系统聊天通知后，清掉这个来源的横幅、常驻图标和保底点击记录。
+    pub fn mark_platform_notification_opened(&mut self,source:crate::app::Messenger){
+        self.pending_messengers.retain(|u|u.source!=source);
+        self.platform_alerts.retain(|a|a.messenger()!=Some(source));
+        self.clear_messenger_notices(source);
+        self.notification_bell_until=0.0;
+    }
     fn clear_messenger_notices(&mut self,source:crate::app::Messenger){
         self.alerts.retain(|a|a.messenger()!=Some(source));
         if self.notice.as_ref().is_some_and(|a|a.messenger()==Some(source)){self.notice=None;self.notification_bell_until=0.0;}
@@ -816,6 +823,10 @@ impl App {
             if notice_button(&nc,view_x,12.0,52.0,crate::tr!("查看", "View"),"messenger-view"){
                 if let Some(notification)=a.notification.as_ref().filter(|notice|notice.accepted && notice.target.as_deref().is_some_and(|target|target.starts_with("bundle:"))) {
                     _cmds.push(Cmd::OpenNotificationBundle(notification.target.as_deref().unwrap().trim_start_matches("bundle:").into(),a.title.clone()));
+                    // 点击“查看”就视为已读，不等微信窗口真正获得焦点；
+                    // 否则系统通知在横幅结束后仍会留下常驻图标。
+                    self.mark_platform_notification_opened(source);
+                    return;
                 } else {
                     _cmds.push(Cmd::ViewMessenger(a.unread.unwrap_or_else(||self.latest_unread(source))));
                 }

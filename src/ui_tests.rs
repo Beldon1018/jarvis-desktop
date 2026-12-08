@@ -12639,6 +12639,31 @@ fn mac_notification_center_wechat_keeps_unread_icon_until_clicked() {
     assert!(h.click_hit_rect_contains(icon.rect.center()), "图标视觉中心必须在原生命中区内");
     h.click(icon.rect.center());
     assert!(h.cmds.contains(&crate::app::Cmd::OpenNotificationBundle("com.tencent.xinWeChat".into(), "雾里云java5群".into())), "点击微信图标应激活客户端：{:?}", h.cmds);
+    assert!(h.app.pending_messengers.is_empty(), "点击微信图标后未读入口必须消失");
+    assert!(h.app.platform_alerts.is_empty());
+}
+
+#[test]
+fn mac_notification_center_wechat_view_clears_unread_immediately() {
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = H::new();
+    h.app.settings.notifications = true;
+    h.app.settings.wechat_notifications = true;
+    h.app.settings.notification_preview = true;
+    let event = jarvis_platform::notification::NotificationEvent::chat(
+        "macos.usernoted", "WeChat", "微信",
+    )
+    .with_preview("雾里云java5群", "墨竹笙箫: 500", 9_000)
+    .with_target(419, "bundle:com.tencent.xinWeChat");
+    h.app.receive_platform_notification(event);
+    h.hover(Pos2::new(WIN_W/2.0,12.0),1.0);
+    h.click_text("查看");
+    assert!(h.cmds.contains(&crate::app::Cmd::OpenNotificationBundle("com.tencent.xinWeChat".into(), "雾里云java5群".into())), "横幅查看应激活微信：{:?}", h.cmds);
+    assert!(h.app.notice.is_none(), "点击查看后横幅应立即收起");
+    assert!(h.app.pending_messengers.is_empty(), "点击查看后微信未读图标必须消失");
+    assert!(h.app.platform_alerts.is_empty());
+    h.frame(vec![]);
+    assert!(h.ctx.read_response(egui::Id::new(("card", true, "微信"))).is_none());
 }
 
 #[test]
