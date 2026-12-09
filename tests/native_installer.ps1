@@ -1,6 +1,7 @@
 ﻿param([Parameter(Mandatory=$true)][string]$NsisCompiler)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path $PSScriptRoot -Parent
+. (Join-Path $project 'installer\qiyu-shortcuts.ps1')
 $id = 'QiyuSetupTest' + [Guid]::NewGuid().ToString('N')
 $name = '栖屿安装测试-' + $id.Substring(15,8)
 $root = Join-Path $project ('target\' + $id)
@@ -34,19 +35,11 @@ function Assert-Installed {
     if (-not ($entry.EstimatedSize -gt 0 -and $entry.EstimatedSize -lt 100000)) { throw "登记大小不正确：$($entry.EstimatedSize) KB" }
     if ((Get-FileHash (Join-Path $installed 'qiyu.exe')).Hash -ne (Get-FileHash $fixture).Hash) { throw '程序复制不正确' }
     if ((Get-FileHash (Join-Path $installed 'qiyu-codex-adapter.exe')).Hash -ne (Get-FileHash $fixture).Hash) { throw '适配器复制不正确' }
-    $shell = New-Object -ComObject WScript.Shell
-    $desktopLink = Join-Path $shell.SpecialFolders.Item('Desktop') "$name.lnk"
-    if ((Test-Path -LiteralPath $desktopLink) -ne $Desktop) { throw '桌面快捷方式选项未生效' }
-    $paths = @((Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\$name.lnk"))
-    if ($Desktop) { $paths += $desktopLink }
-    foreach ($path in $paths) {
-        if (-not (Test-Path -LiteralPath $path)) { throw "快捷方式不存在：$path" }
-        # WScript 在英文系统上读取中文快捷方式文件名时可能返回空目标；复制原始文件后检查同一份内容。
-        $probe = Join-Path $root 'shortcut-probe.lnk'
-        Copy-Item -LiteralPath $path -Destination $probe -Force
-        $actual = $shell.CreateShortcut($probe).TargetPath
-        $expected = Join-Path $installed 'qiyu.exe'
-        if (-not (Test-Path -LiteralPath $actual) -or (Get-Item -LiteralPath $actual).FullName -ne (Get-Item -LiteralPath $expected).FullName) { throw "快捷方式目标不正确：$actual；预期：$expected" }
+    $paths = Get-BrandLinks $name
+    if ((Test-Path -LiteralPath $paths[0]) -ne $Desktop) { throw '桌面快捷方式选项未生效' }
+    foreach ($i in 0..3) {
+        if ($i -eq 0 -and !$Desktop) { continue }
+        if (!(Test-LinkTarget $paths[$i] (Join-Path $installed 'qiyu.exe'))) { throw "快捷方式目标不正确：$($paths[$i])" }
     }
     $run = (Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).$id
     if ($AutoStart) {
@@ -84,6 +77,8 @@ try {
     Run-Setup -Options @('/AUTOSTART=1')
     Assert-Installed -AutoStart $true
     Set-Content -LiteralPath (Join-Path $installed 'user-file.txt') -Value 'keep-extra-file'
+    $changedLink = (Get-BrandLinks $name)[3]
+    Set-QiyuShortcut $changedLink $fixture
     # 使用原安装路径运行原生卸载器，只操作本测试的独立产品标识。
     $process = Start-Process -FilePath (Join-Path $installed 'Uninstall.exe') -ArgumentList @('/S',"_?=$installed") -WindowStyle Hidden -PassThru
     if (-not $process.WaitForExit(30000) -or $process.ExitCode -ne 0) { throw '卸载失败或超时' }
@@ -91,7 +86,10 @@ try {
     if ((Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).$id) { throw '卸载残留自启项' }
     if (-not (Test-Path -LiteralPath (Join-Path $installed 'user-file.txt'))) { throw '卸载误删额外文件' }
     if ((Get-Content -LiteralPath $sentinel -Raw).Trim() -ne 'keep-user-data') { throw '卸载误删用户数据' }
-    Write-Output '通过：原生卸载、保留用户数据和额外文件'
+    if (!(Test-LinkTarget $changedLink $fixture)) { throw '原生卸载误删改为指向其他程序的中文快捷方式' }
+    if (Test-Path -LiteralPath (Get-BrandLinks $name)[1]) { throw '原生卸载未清理自己的快捷方式' }
+    Remove-Item -LiteralPath $changedLink
+    Write-Output '通过：原生卸载、保留第三方快捷方式、用户数据和额外文件'
     # 选了装着其他软件的共享文件夹：自动装进其中的专用子文件夹，登记大小只算栖屿自己的文件。
     $shared = Join-Path $root 'shared apps'
     New-Item -ItemType Directory -Path (Join-Path $shared 'Other App') -Force | Out-Null
@@ -120,6 +118,7 @@ try {
         $cleanup = Start-Process -FilePath (Join-Path $cleanupDirectory 'Uninstall.exe') -ArgumentList @('/S',"_?=$cleanupDirectory") -WindowStyle Hidden -PassThru
         $null = $cleanup.WaitForExit(30000)
     }
+    if ($changedLink -and (Test-LinkTarget $changedLink $fixture)) { Remove-Item -LiteralPath $changedLink }
     if (-not (Test-Path -LiteralPath $key)) {
         Remove-Item -LiteralPath $sentinel
         Remove-Item -LiteralPath $data

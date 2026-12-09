@@ -1,5 +1,6 @@
 ﻿# Shared by the source installer and the native installer. Never run an old uninstall command.
 param([ValidateSet('Library','Inspect','Validate','Finish')][string]$Mode='Library', [string]$StateFile, [string]$Directory, [string]$PreviousDirectory)
+. (Join-Path $PSScriptRoot 'qiyu-shortcuts.ps1')
 $oldKey='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Jarvis'
 $newKey='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Qiyu'
 $runKey='HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
@@ -16,15 +17,6 @@ function Get-OwnedInstall([bool]$Previous) {
     $pe=[Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
     if($pe.ProductName -cne $product -or $pe.OriginalFilename -ine $file -or $dir -eq [IO.Path]::GetPathRoot($dir).TrimEnd('\')){return}
     $dir
-}
-function Get-BrandLinks([string]$name) {
-    $desktop=[Environment]::GetFolderPath('DesktopDirectory'); $programs=[Environment]::GetFolderPath('Programs')
-    @((Join-Path $desktop "$name.lnk"),(Join-Path $programs "$name.lnk"),(Join-Path $programs "${name}设置.lnk"),(Join-Path $programs "收集${name}诊断.lnk"))
-}
-function Test-LinkTarget([string]$path,[string]$exe) {
-    if(!(Test-Path -LiteralPath $path -PathType Leaf)){return $false}
-    $link=(New-Object -ComObject WScript.Shell).CreateShortcut($path)
-    [string]::Equals($link.TargetPath,$exe,[StringComparison]::OrdinalIgnoreCase)
 }
 function Test-OwnedRun([string]$name,[string]$exe) {
     $cmd=(Get-ItemProperty -LiteralPath $runKey -ErrorAction SilentlyContinue).$name
@@ -48,7 +40,7 @@ function Complete-BrandUpgrade([string]$expected,[string]$newDir) {
     $old=Get-OwnedInstall $true
     if(!$expected -or !$old -or $old -ine $expected -or (Get-OwnedInstall $false) -ine $newDir){return}
     $exe=Join-Path $old 'jarvis.exe'
-    foreach($path in (Get-BrandLinks '贾维斯')) {if(Test-LinkTarget $path $exe){Remove-Item -LiteralPath $path}}
+    Remove-OwnedBrandLinks '贾维斯' $exe
     if(Test-OwnedRun 'Jarvis' $exe){Remove-ItemProperty -LiteralPath $runKey -Name Jarvis}
     # No deletion of old executables, user profiles, credentials or unrelated registry subkeys.
     if((Get-Item -LiteralPath $oldKey).SubKeyCount -eq 0){Remove-Item -LiteralPath $oldKey}

@@ -37,8 +37,8 @@ Var AutoStartChoice
 !if "${APP_ID}" == "Qiyu"
   !define HANDLE_BRAND_UPGRADE
   Var PreviousDirectory
-  !define BRAND_HELPER '$SYSDIR\WindowsPowerShell\v1.0\powershell.exe'
 !endif
+!define BRAND_HELPER '$SYSDIR\WindowsPowerShell\v1.0\powershell.exe'
 Page custom InstallPage InstallPageLeave
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TITLE "栖屿已安装"
@@ -70,6 +70,7 @@ Function .onInit
   StrCpy $AutoStartChoice 0
 !ifdef HANDLE_BRAND_UPGRADE
   InitPluginsDir
+  File /oname=$PLUGINSDIR\qiyu-shortcuts.ps1 "${PROJECT_DIR}\installer\qiyu-shortcuts.ps1"
   File /oname=$PLUGINSDIR\brand-upgrade.ps1 "${PROJECT_DIR}\installer\brand-upgrade.ps1"
   nsExec::ExecToStack '"${BRAND_HELPER}" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\brand-upgrade.ps1" -Mode Inspect -StateFile "$PLUGINSDIR\upgrade.ini"'
   Pop $0
@@ -340,6 +341,7 @@ Section "安装"
   IntOp $0 $0 + 8
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "EstimatedSize" $0
   Delete "$INSTDIR\uninstall.ps1"
+  Delete "$INSTDIR\qiyu-shortcuts.ps1"
 !ifdef HANDLE_BRAND_UPGRADE
   ${If} $PreviousDirectory != ""
     nsExec::ExecToStack '"${BRAND_HELPER}" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\brand-upgrade.ps1" -Mode Finish -Directory "$INSTDIR" -PreviousDirectory "$PreviousDirectory"'
@@ -359,6 +361,15 @@ FunctionEnd
 
 Section "Uninstall"
   Call un.CheckClosed
+  InitPluginsDir
+  File /oname=$PLUGINSDIR\qiyu-shortcuts.ps1 "${PROJECT_DIR}\installer\qiyu-shortcuts.ps1"
+  nsExec::ExecToStack '"${BRAND_HELPER}" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\qiyu-shortcuts.ps1" -ShortcutBrand "${APP_NAME}" -RemoveForTarget "$INSTDIR\qiyu.exe"'
+  Pop $0
+  Pop $1
+  ${If} $0 != "0"
+    SetErrorLevel 1
+    Abort
+  ${EndIf}
   Delete "$INSTDIR\qiyu.exe"
   Delete "$INSTDIR\qiyu-codex-adapter.exe"
   Delete "$INSTDIR\qiyu-previous.exe"
@@ -366,14 +377,11 @@ Section "Uninstall"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\THIRD_PARTY_NOTICES.txt"
   Delete "$INSTDIR\uninstall.ps1"
+  Delete "$INSTDIR\qiyu-shortcuts.ps1"
   Delete "$INSTDIR\收集栖屿诊断.cmd"
   Delete "$INSTDIR\scripts\collect-diagnostics.ps1"
   RMDir "$INSTDIR\scripts"
   Delete "$INSTDIR\Uninstall.exe"
-  Delete "$DESKTOP\${APP_NAME}.lnk"
-  Delete "$SMPROGRAMS\${APP_NAME}.lnk"
-  Delete "$SMPROGRAMS\${APP_NAME}设置.lnk"
-  Delete "$SMPROGRAMS\收集${APP_NAME}诊断.lnk"
   ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_ID}"
   ${If} $0 == '"$INSTDIR\qiyu.exe"'
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_ID}"

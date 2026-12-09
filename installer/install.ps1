@@ -23,11 +23,11 @@ if($source -ine $exe){
 $adapter=Join-Path (Split-Path $source) 'qiyu-codex-adapter.exe'
 if((Test-Path -LiteralPath $adapter) -and $adapter -ine (Join-Path $installDir 'qiyu-codex-adapter.exe')){Copy-Item -LiteralPath $adapter -Destination $installDir -Force}
 foreach($f in @('LICENSE','THIRD_PARTY_NOTICES.txt')){$src=(Get-Item -LiteralPath (Join-Path $PSScriptRoot "..\$f")).FullName;if($src -ine (Join-Path $installDir $f)){Copy-Item -LiteralPath $src -Destination $installDir -Force}}
-$uninstaller=Join-Path $installDir 'uninstall.ps1';Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'uninstall.ps1') -Destination $uninstaller -Force
-$shell=New-Object -ComObject WScript.Shell; $arguments=@('','','--settings','--collect-diagnostics')
+foreach($file in 'qiyu-shortcuts.ps1','uninstall.ps1'){Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $installDir -Force}
+$uninstaller=Join-Path $installDir 'uninstall.ps1'; $arguments=@('','','--settings','--collect-diagnostics')
 for($i=0;$i -lt $links.Length;$i++){
     if($i -eq 0 -and !$desktop){continue}
-    $link=$shell.CreateShortcut($links[$i]);$link.TargetPath=$exe;$link.Arguments=$arguments[$i];$link.WorkingDirectory=$installDir;$link.IconLocation="$exe,0";$link.Description='栖屿 Qiyu';$link.Save()
+    Set-QiyuShortcut -Path $links[$i] -Exe $exe -Arguments $arguments[$i]
 }
 if($start){New-Item -Path $runKey -Force|Out-Null;New-ItemProperty -LiteralPath $runKey -Name Qiyu -Value ('"'+$exe+'"') -PropertyType String -Force|Out-Null}
 New-Item -Path $newKey -Force | Out-Null
