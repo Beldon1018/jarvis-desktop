@@ -5,8 +5,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $zip = Get-Item -LiteralPath $Archive
-if ($zip.PSIsContainer -or $zip.Name -cnotmatch '^Jarvis-(v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))-windows-x64\.zip$') {
-    throw 'Expected a stable Jarvis-vX.Y.Z-windows-x64.zip archive'
+if ($zip.PSIsContainer -or $zip.Name -cnotmatch '^Qiyu-(v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))-windows-x64\.zip$') {
+    throw 'Expected a stable Qiyu-vX.Y.Z-windows-x64.zip archive'
 }
 $version = $Matches[1]
 if ($zip.Length -le 0 -or $zip.Length -gt 200MB) { throw 'Update archive size is out of range' }

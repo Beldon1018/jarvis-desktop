@@ -1,11 +1,11 @@
 name: 问题反馈
-description: 提交贾维斯可复现的功能或显示问题
+description: 提交栖屿可复现的功能或显示问题
 title: "[Bug] "
 body:
   - type: input
     id: version
     attributes:
-      label: 贾维斯版本
+      label: 栖屿版本
       placeholder: v0.1.0
     validations:
       required: true

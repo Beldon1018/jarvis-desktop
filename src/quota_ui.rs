@@ -7,7 +7,7 @@ use std::collections::{HashMap,HashSet};
 use chrono::Datelike;
 
 fn claude_local_notice()->&'static str {
-    crate::tr!("由于 Claude 对网络使用环境要求较高，贾维斯不会使用登录凭证向 Claude 服务发送任何请求，只读取本机用量记录与缓存，自动显示其中的重置时间；缺少有效记录时，显示“重置时间未知”。", "Jarvis reads local Claude usage records and cached reset times. It does not send requests to Claude using your credentials. Missing reset times are shown as unknown.")
+    crate::tr!("由于 Claude 对网络使用环境要求较高，栖屿不会使用登录凭证向 Claude 服务发送任何请求，只读取本机用量记录与缓存，自动显示其中的重置时间；缺少有效记录时，显示“重置时间未知”。", "Qiyu reads local Claude usage records and cached reset times. It does not send requests to Claude using your credentials. Missing reset times are shown as unknown.")
 }
 
 #[derive(Default)]
@@ -385,7 +385,7 @@ fn quota_reset_text(snapshot:&Snapshot,window:&quota::Window,now:&chrono::DateTi
 fn claude_disclaimer(ui:&mut egui::Ui){
     ui.separator();
     ui.label(egui::RichText::new(crate::tr!("免责声明", "Disclaimer")).size(12.0).strong());
-    ui.add(egui::Label::new(egui::RichText::new(crate::tr!("贾维斯为非官方辅助工具，数据仅供参考，以 Claude 官方显示为准；本地读取不构成账号安全保证。", "Jarvis is an independent tool. The official Claude usage display is authoritative. Reading local records does not guarantee account security.")).size(12.0).color(crate::settings_theme::color(ui.ctx(),Color32::from_gray(180),Color32::from_gray(75)))).wrap());
+    ui.add(egui::Label::new(egui::RichText::new(crate::tr!("栖屿为非官方辅助工具，数据仅供参考，以 Claude 官方显示为准；本地读取不构成账号安全保证。", "Qiyu is an independent tool. The official Claude usage display is authoritative. Reading local records does not guarantee account security.")).size(12.0).color(crate::settings_theme::color(ui.ctx(),Color32::from_gray(180),Color32::from_gray(75)))).wrap());
 }
 impl App {
     fn quota_badge_skin(&self)->crate::model::Skin {
@@ -1058,7 +1058,7 @@ impl App {
                 });
                 ui.label(egui::RichText::new(crate::tr!("使用已登录的 Chrome 144+，允许连接后验证额度，无需扩展。", "Sign in using Chrome 144+ and grant access to verify quota.")).size(12.0).color(ui.visuals().weak_text_color()));
                 ui.horizontal_wrapped(|ui|{ui.label(crate::tr!("首次在 Chrome 开启原生连接：", "Set up the Chrome connection:"));ui.code("chrome://inspect/#remote-debugging");if ui.small_button(crate::tr!("复制地址", "Copy address")).clicked(){ui.ctx().copy_text("chrome://inspect/#remote-debugging".into());}});
-                ui.add(egui::Label::new(egui::RichText::new(crate::tr!("Chrome 会请求浏览器会话访问权限。贾维斯仅在连接时读取 Gemini 登录，完成后断开，后续使用本机加密会话刷新。", "Chrome requests permission to read its session. Jarvis reads the Gemini sign-in during setup, then disconnects and refreshes from the locally encrypted session.")).size(11.0).color(ui.visuals().weak_text_color())).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(crate::tr!("Chrome 会请求浏览器会话访问权限。栖屿仅在连接时读取 Gemini 登录，完成后断开，后续使用本机加密会话刷新。", "Chrome requests permission to read its session. Qiyu reads the Gemini sign-in during setup, then disconnects and refreshes from the locally encrypted session.")).size(11.0).color(ui.visuals().weak_text_color())).wrap());
                 settings_control_row(ui,crate::tr!("Google 邮箱", "Google email"),80.0,|ui|{ui.add_sized([ui.available_width(),27.0],egui::TextEdit::singleline(&mut self.quota.gemini_email).vertical_align(egui::Align::Center).hint_text(crate::tr!("可选：指定要连接的 Google 邮箱", "Optional: Google email to connect")))});
                 ui.collapsing(crate::tr!("高级：手动 Cookie 连接", "Advanced: connect using cookies"),|ui|{
                     ui.label(crate::tr!("在已登录的 Gemini 用量页按 F12，打开「网络」并刷新。选择 gemini.google.com 的用量页文档请求，复制请求头中的 Cookie。", "On the signed-in Gemini usage page, press F12, open Network, and reload. Select the usage page document on gemini.google.com and copy its Cookie request header."));
@@ -1242,7 +1242,7 @@ mod tests {
     }
     #[test]
     fn claude_local_records_do_not_restore_old_online_snapshots_or_claim_a_new_update(){
-        let path=std::env::temp_dir().join(format!("jarvis-claude-cache-{}.json",std::process::id()));
+        let path=std::env::temp_dir().join(format!("qiyu-claude-cache-{}.json",std::process::id()));
         let mut config=Config::default();let id="claude-local".to_string();config.accounts.push(Account{id:id.clone(),provider:Provider::Claude,alias:"Claude".into(),source:"desktop/config.json".into(),slot:Some("fixture".into()),enabled:true,pinned:true});
         let at=chrono::Utc::now().timestamp()-3600;let snapshot=Snapshot{at,windows:vec![quota::Window{label:"5 小时".into(),seconds:Some(18000),remaining:72.0,reset:None,amount:None}],..Default::default()};
         std::fs::write(&path,serde_json::json!({&id:{"provider":"Claude","slot":"fixture","snapshot":snapshot}}).to_string()).unwrap();
@@ -1252,7 +1252,7 @@ mod tests {
     }
     #[test]
     fn claude_verified_history_survives_client_exit_and_island_restart(){
-        let path=std::env::temp_dir().join(format!("jarvis-claude-exit-{}.json",std::process::id()));let mut config=Config::default();let id="claude-closed".to_string();config.accounts.push(Account{id:id.clone(),provider:Provider::Claude,alias:"Claude".into(),source:"desktop/config.json".into(),slot:Some("verified-owner".into()),enabled:true,pinned:true});
+        let path=std::env::temp_dir().join(format!("qiyu-claude-exit-{}.json",std::process::id()));let mut config=Config::default();let id="claude-closed".to_string();config.accounts.push(Account{id:id.clone(),provider:Provider::Claude,alias:"Claude".into(),source:"desktop/config.json".into(),slot:Some("verified-owner".into()),enabled:true,pinned:true});
         let at=chrono::Utc::now().timestamp()-60;let snapshot=Snapshot{at,windows:vec![quota::Window{label:"本周".into(),seconds:Some(604800),remaining:16.0,reset:Some(at+86400),amount:None}],..Default::default()};
         let mut state=State::restore(config.clone(),path.clone());state.receive(quota::Event{id:id.clone(),result:Ok(snapshot.clone())});state.receive(quota::Event{id:id.clone(),result:Err("客户端已关闭，等待新记录".into())});assert_eq!(state.rows[&id].as_ref().unwrap().windows,snapshot.windows);assert!(state.stale.contains_key(&id));
         let mut restarted=State::restore(config,path.clone());assert_eq!(restarted.rows[&id].as_ref().unwrap().windows,snapshot.windows);restarted.receive(quota::Event{id:id.clone(),result:Err("等待新记录".into())});assert_eq!(restarted.rows[&id].as_ref().unwrap().windows,snapshot.windows);assert_eq!(restarted.rows[&id].as_ref().unwrap().at,at);std::fs::remove_file(path).unwrap();
@@ -1311,7 +1311,7 @@ mod tests {
         }
     }
     #[test] fn restart_restores_last_balance_only_for_the_bound_account(){
-        let path=std::env::temp_dir().join(format!("jarvis-quota-restart-{}.json",std::process::id()));
+        let path=std::env::temp_dir().join(format!("qiyu-quota-restart-{}.json",std::process::id()));
         let mut config=Config::default();
         let id=config.connect_workbuddy("fixture".into(),"测试账号".into());
         let mut state=State::restore(config.clone(),path.clone());

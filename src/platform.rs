@@ -23,7 +23,7 @@ pub(crate) struct Capabilities {
     pub notification_reader: bool,
     /// 当前平台已实现且经过实机验证的聊天应用提醒检测。
     pub chat_reminders: bool,
-    /// 通过平台原生通知服务发送贾维斯的系统提醒。
+    /// 通过平台原生通知服务发送栖屿的系统提醒。
     pub notification_delivery: bool,
     pub chat_adapters: bool,
     pub app_avoidance: bool,
@@ -141,12 +141,12 @@ impl Platform {
     pub(crate) fn capture_unsupported_hint(self) -> &'static str {
         match self {
             Self::Windows => crate::tr!(
-                "当前 Windows 版本不支持在截图和录屏中隐藏贾维斯。",
-                "This version of Windows cannot hide Jarvis from screen capture."
+                "当前 Windows 版本不支持在截图和录屏中隐藏栖屿。",
+                "This version of Windows cannot hide Qiyu from screen capture."
             ),
             _ => crate::tr!(
-                "当前平台不支持在截图和录屏中隐藏贾维斯。",
-                "This platform cannot hide Jarvis from screen capture."
+                "当前平台不支持在截图和录屏中隐藏栖屿。",
+                "This platform cannot hide Qiyu from screen capture."
             ),
         }
     }

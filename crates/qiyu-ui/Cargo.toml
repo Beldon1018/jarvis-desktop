@@ -1,0 +1,18 @@
+[package]
+name = "qiyu-ui"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "栖屿 egui 绘制、动画与交互视觉层"
+
+[features]
+default = []
+sdk-js = []
+
+[target.'cfg(windows)'.dependencies]
+memmap2 = "0.9"
+
+[dependencies]
+qiyu-core = { path = "../qiyu-core" }
+eframe = { version = "0.31", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png"] }

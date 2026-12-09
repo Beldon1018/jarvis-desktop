@@ -818,7 +818,7 @@ mod tests {
             assert_eq!(baseline.len(), 1);
             assert_eq!(baseline[0].name, "小米无线键鼠套装 2");
             let mut data = json!({
-                "id":"jarvis.wireless-receivers","api_version":1,"version":"1.1.0",
+                "id":"qiyu.wireless-receivers","api_version":1,"version":"1.1.0",
                 "receivers":[
                     {"vid":"2717","pid":"5055","name":"兼容包里的同型号名称"},
                     {"vid":"046D","pid":"C542","name":"罗技 Nano 接收器"}
@@ -870,7 +870,7 @@ mod tests {
         };
         assert_xiaomi();
         let data = json!({
-            "id":"jarvis.wireless-receivers","api_version":1,"version":"1.0.1",
+            "id":"qiyu.wireless-receivers","api_version":1,"version":"1.0.1",
             "receivers":[{"vid":"2717","pid":"5055","name":"兼容包里的同型号名称"}]
         });
         let package = Package::parse(&serde_json::to_vec(&data).unwrap()).unwrap();
@@ -939,7 +939,7 @@ mod tests {
     #[test]
     fn mchose_1018_labels_each_receiver_before_battery_is_available() {
         let manifest = json!({
-            "id": "jarvis.wireless-receivers", "api_version": 1, "version": "1.5.5",
+            "id": "qiyu.wireless-receivers", "api_version": 1, "version": "1.5.5",
             "receivers": [{"vid": "3837", "pid": "1018", "name": "迈从 2.4G 鼠标接收器"}]
         });
         let package = Package::parse(&serde_json::to_vec(&manifest).unwrap()).unwrap();

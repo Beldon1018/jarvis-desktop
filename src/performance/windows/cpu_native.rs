@@ -33,10 +33,10 @@ impl Sample {
 }
 
 pub(super) fn read() -> (Option<f32>, Option<f32>, bool) {
-    if option_env!("JARVIS_TEST_BUILD").is_none() {
+    if option_env!("QIYU_TEST_BUILD").is_none() {
         return (None, None, false);
     }
-    let name: Vec<_> = format!(r"Local\Jarvis.CpuSensor.{}", std::process::id())
+    let name: Vec<_> = format!(r"Local\Qiyu.CpuSensor.{}", std::process::id())
         .encode_utf16()
         .chain([0])
         .collect();
@@ -71,7 +71,7 @@ pub(super) fn read() -> (Option<f32>, Option<f32>, bool) {
 }
 
 pub(crate) fn start_cpu_probe() -> bool {
-    if option_env!("JARVIS_TEST_BUILD").is_none() {
+    if option_env!("QIYU_TEST_BUILD").is_none() {
         return false;
     }
     let Ok(exe) = std::env::current_exe() else {
@@ -107,11 +107,11 @@ pub(super) struct GpuDemand(Option<windows::Win32::Foundation::HANDLE>);
 impl GpuDemand {
     pub(super) fn set(&mut self, needed: bool) {
         use windows::Win32::System::Threading::{CreateEventW, ResetEvent, SetEvent};
-        if option_env!("JARVIS_TEST_BUILD").is_none() {
+        if option_env!("QIYU_TEST_BUILD").is_none() {
             return;
         }
         if needed && self.0.is_none() {
-            let name: Vec<_> = format!(r"Local\Jarvis.GpuDemand.{}", std::process::id())
+            let name: Vec<_> = format!(r"Local\Qiyu.GpuDemand.{}", std::process::id())
                 .encode_utf16()
                 .chain([0])
                 .collect();
@@ -180,8 +180,8 @@ impl GpuSample {
 }
 
 pub(super) fn read_gpu(vendor: u32, device: u32) -> Option<(f32, super::super::GpuPowerKind)> {
-    option_env!("JARVIS_TEST_BUILD")?;
-    let name: Vec<_> = format!(r"Local\Jarvis.GpuSensor.{}", std::process::id())
+    option_env!("QIYU_TEST_BUILD")?;
+    let name: Vec<_> = format!(r"Local\Qiyu.GpuSensor.{}", std::process::id())
         .encode_utf16()
         .chain([0])
         .collect();

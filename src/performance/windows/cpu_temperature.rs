@@ -200,7 +200,7 @@ mod tests {
 
     #[test]
     fn performance_cpu_power_reads_an_extended_mapping_only_when_flagged() {
-        let name = w!("Local\\Jarvis.Performance.CpuPower.Test");
+        let name = w!("Local\\Qiyu.Performance.CpuPower.Test");
         let bytes = size_of::<CoreTempPowerReading>();
         unsafe {
             let mapping = CreateFileMappingW(
@@ -233,7 +233,7 @@ mod tests {
         assert_eq!(size_of::<CoreTempReading>(), 2688);
         assert_eq!(std::mem::offset_of!(CoreTempReading, temperatures), 1544);
         assert_eq!(std::mem::offset_of!(CoreTempReading, fahrenheit), 2684);
-        let name = w!("Local\\Jarvis.Performance.CpuTemperature.Test");
+        let name = w!("Local\\Qiyu.Performance.CpuTemperature.Test");
         unsafe {
             let mapping =
                 CreateFileMappingW(INVALID_HANDLE_VALUE, None, PAGE_READWRITE, 0, 2688, name)

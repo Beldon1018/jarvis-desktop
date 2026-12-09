@@ -131,7 +131,7 @@ pub fn spawn(store:compat::Store)->Service {
         let stopped=stop.clone();
         let airpods_active=std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let active=airpods_active.clone();
-        let _=std::thread::Builder::new().name("jarvis-bluetooth".into()).spawn(move||windows::run(tx,stopped,store,active));
+        let _=std::thread::Builder::new().name("qiyu-bluetooth".into()).spawn(move||windows::run(tx,stopped,store,active));
         Service{rx,stop,airpods_active:Some(airpods_active)}
     }
     #[cfg(not(windows))] {
@@ -145,7 +145,7 @@ pub fn spawn_receivers(store:compat::Store,wake:impl Fn()+Send+'static)->Service
     let (tx,rx)=std::sync::mpsc::sync_channel(1);
     let stop=std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let stopped=stop.clone();
-    let _=std::thread::Builder::new().name("jarvis-usb-receivers".into()).spawn(move||receivers::run(tx,stopped,store,wake));
+    let _=std::thread::Builder::new().name("qiyu-usb-receivers".into()).spawn(move||receivers::run(tx,stopped,store,wake));
     Service{rx,stop,airpods_active:None}
 }
 #[cfg(test)]
@@ -215,8 +215,8 @@ mod tests {
 }
 
 /// 把当前蓝牙快照映射到平台无关协议，供未来 UI / feature crate 消费。
-pub fn wireless_snapshot(device: &Device) -> jarvis_platform::wireless::WirelessSnapshot {
-    use jarvis_platform::wireless::{BatteryPart, WirelessKind, WirelessSnapshot};
+pub fn wireless_snapshot(device: &Device) -> qiyu_platform::wireless::WirelessSnapshot {
+    use qiyu_platform::wireless::{BatteryPart, WirelessKind, WirelessSnapshot};
     fn part(id: &str, reading: &BatteryReading) -> BatteryPart {
         BatteryPart {
             id: id.into(),
@@ -293,8 +293,8 @@ impl SystemWireless {
     }
 }
 
-impl jarvis_platform::wireless::WirelessProvider for SystemWireless {
-    fn devices(&self) -> Result<Vec<jarvis_platform::wireless::WirelessSnapshot>, jarvis_platform::PlatformError> {
+impl qiyu_platform::wireless::WirelessProvider for SystemWireless {
+    fn devices(&self) -> Result<Vec<qiyu_platform::wireless::WirelessSnapshot>, qiyu_platform::PlatformError> {
         Ok(self.devices.iter().map(wireless_snapshot).collect())
     }
 }
@@ -332,7 +332,7 @@ mod platform_adapter_tests {
             ..Default::default()
         };
         let snapshot = wireless_snapshot(&device);
-        assert_eq!(snapshot.kind, jarvis_platform::wireless::WirelessKind::EarbudsStemTips);
+        assert_eq!(snapshot.kind, qiyu_platform::wireless::WirelessKind::EarbudsStemTips);
         assert_eq!(snapshot.parts.iter().map(|part| part.id.as_str()).collect::<Vec<_>>(), ["left", "right", "case"]);
         assert_eq!(snapshot.parts[0].percent, Some(100));
         assert_eq!(snapshot.parts[1].percent, Some(98));

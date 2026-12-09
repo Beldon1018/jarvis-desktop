@@ -45,7 +45,7 @@ mod cover_search;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-pub use jarvis_core::media::MediaKind;
+pub use qiyu_core::media::MediaKind;
 
 #[derive(Clone, Debug, Default)]
 pub struct NowPlaying {
@@ -303,8 +303,8 @@ pub fn shared() -> Shared {
 }
 
 /// 把平台媒体快照桥接到平台无关协议。纹理和系统会话句柄仍留在 UI 适配层。
-fn platform_snapshot(media: &NowPlaying) -> jarvis_platform::media::MediaSnapshot {
-    jarvis_platform::media::MediaSnapshot {
+fn platform_snapshot(media: &NowPlaying) -> qiyu_platform::media::MediaSnapshot {
+    qiyu_platform::media::MediaSnapshot {
         source: media.source.clone(),
         title: media.title.clone(),
         artist: media.artist.clone(),
@@ -333,8 +333,8 @@ impl PlatformMedia {
     }
 }
 
-impl jarvis_platform::media::MediaProvider for PlatformMedia {
-    fn snapshot(&self) -> Option<jarvis_platform::media::MediaSnapshot> {
+impl qiyu_platform::media::MediaProvider for PlatformMedia {
+    fn snapshot(&self) -> Option<qiyu_platform::media::MediaSnapshot> {
         let media = self.state.lock().ok()?;
         if media.title.trim().is_empty() {
             None
@@ -344,15 +344,15 @@ impl jarvis_platform::media::MediaProvider for PlatformMedia {
     }
 }
 
-impl jarvis_platform::media::MediaController for PlatformMedia {
+impl qiyu_platform::media::MediaController for PlatformMedia {
     fn send(
         &self,
         source: &str,
         command: Transport,
-    ) -> Result<Option<std::sync::mpsc::Receiver<bool>>, jarvis_platform::media::MediaControlError> {
+    ) -> Result<Option<std::sync::mpsc::Receiver<bool>>, qiyu_platform::media::MediaControlError> {
         self.control
             .submit(command, source.to_owned())
-            .map_err(|_| jarvis_platform::media::MediaControlError::Busy)
+            .map_err(|_| qiyu_platform::media::MediaControlError::Busy)
     }
 }
 
@@ -603,7 +603,7 @@ fn read_session(session:&windows::Media::Control::GlobalSystemMediaTransportCont
 
 #[cfg(target_os = "macos")]
 fn query(artwork:&mut ArtworkCache) -> Option<NowPlaying> {
-    let snapshot=jarvis_macos::media::query()?;
+    let snapshot=qiyu_macos::media::query()?;
     let artwork_image=if let Some(path)=snapshot.artwork_path.clone(){
         let key=format!("mac|{}|{}|{}|{}",snapshot.source,snapshot.title,snapshot.artist,snapshot.artwork_token);
         artwork.poll_at(key,move||std::fs::read(path).ok(),snapshot.sampled_at)
@@ -620,20 +620,20 @@ fn query(artwork:&mut ArtworkCache) -> Option<NowPlaying> {
 }
 
 #[cfg(target_os = "macos")]
-pub fn macos_accessibility_denied()->bool {jarvis_macos::media::accessibility_denied()}
+pub fn macos_accessibility_denied()->bool {qiyu_macos::media::accessibility_denied()}
 
 #[cfg(target_os = "macos")]
-pub fn prompt_macos_accessibility(){jarvis_macos::media::prompt_accessibility();}
+pub fn prompt_macos_accessibility(){qiyu_macos::media::prompt_accessibility();}
 
 #[cfg(target_os = "macos")]
-pub fn refresh_macos_ax_async(){jarvis_macos::media::refresh_ax_async();}
+pub fn refresh_macos_ax_async(){qiyu_macos::media::refresh_ax_async();}
 
 #[cfg(all(not(windows),not(target_os = "macos")))]
 fn query(_artwork:&mut ArtworkCache) -> Option<NowPlaying> {
     None
 }
 
-pub use jarvis_core::media::Transport;
+pub use qiyu_core::media::Transport;
 
 type ControlRequest=(Transport,String,std::time::Instant,Option<std::sync::mpsc::SyncSender<bool>>);
 pub struct ControlWorker {requests:std::sync::mpsc::SyncSender<ControlRequest>}
@@ -642,11 +642,11 @@ impl ControlWorker {
         Self::start_with(ctx,|command,source|match command{
             Transport::Seek(seconds)=>seek(seconds,source),
             Transport::SetVolume(percent)=>{
-                #[cfg(target_os = "macos")] {jarvis_macos::media::set_volume(percent)}
+                #[cfg(target_os = "macos")] {qiyu_macos::media::set_volume(percent)}
                 #[cfg(not(target_os = "macos"))] {crate::music_volume::set_volume(source,percent)}
             },
             Transport::SetMute(muted)=>{
-                #[cfg(target_os = "macos")] {jarvis_macos::media::set_mute(muted)}
+                #[cfg(target_os = "macos")] {qiyu_macos::media::set_mute(muted)}
                 #[cfg(not(target_os = "macos"))] {crate::music_volume::set_mute(source,muted)}
             },
             _=>{control(command,source);true}
@@ -706,7 +706,7 @@ pub fn control(cmd: Transport,source:&str) {
 }
 
 #[cfg(target_os = "macos")]
-pub fn control(cmd: Transport,source:&str) {let _=jarvis_macos::media::control(cmd,source);}
+pub fn control(cmd: Transport,source:&str) {let _=qiyu_macos::media::control(cmd,source);}
 
 #[cfg(all(not(windows),not(target_os = "macos")))]
 pub fn control(_cmd: Transport,_source:&str) {}
@@ -833,7 +833,7 @@ fn seek_apple(session:&windows::Media::Control::GlobalSystemMediaTransportContro
 
 #[cfg(target_os = "macos")]
 pub fn seek(seconds:f64,source:&str)->bool {
-    seconds.is_finite() && seconds>=0.0 && jarvis_macos::media::control(Transport::Seek(seconds),source)
+    seconds.is_finite() && seconds>=0.0 && qiyu_macos::media::control(Transport::Seek(seconds),source)
 }
 
 #[cfg(all(not(windows),not(target_os = "macos")))]
@@ -1108,7 +1108,7 @@ pub fn spawn_poller(state: Shared,ctx:eframe::egui::Context)->Poller {
             let mut np=choose_media_for_source(system,native,&selected_source,native_pending).unwrap_or_default();
             memory.update(&mut np,std::time::Instant::now());
             #[cfg(target_os = "macos")]
-            {np.volume=jarvis_macos::media::system_volume();}
+            {np.volume=qiyu_macos::media::system_volume();}
             #[cfg(not(target_os = "macos"))]
             {np.volume=volume.poll(&np.source);}
             if !np.source.is_empty(){selected_source=np.source.clone();}
@@ -1148,7 +1148,7 @@ pub fn spawn_poller(state: Shared,ctx:eframe::egui::Context)->Poller {
 mod tests {
     #[test]
     fn platform_media_bridge_reads_snapshot_and_routes_commands() {
-        use jarvis_platform::media::{MediaController, MediaProvider};
+        use qiyu_platform::media::{MediaController, MediaProvider};
         let _serial=CONTROL_TESTS.lock().unwrap_or_else(|e|e.into_inner());wait_lane_idle(&crate::resources::CONTROL);
         let state=shared();
         if let Ok(mut media)=state.lock() {
@@ -1717,7 +1717,7 @@ mod tests {
         std::thread::sleep(Duration::from_secs(2));
         let first=state.lock().unwrap().clone();
         assert!(first.is_music() && first.playing,"请先播放音乐");
-        let expected=std::env::var("JARVIS_EXPECT_SOURCE").expect("请指定实测客户端").to_lowercase();
+        let expected=std::env::var("QIYU_EXPECT_SOURCE").expect("请指定实测客户端").to_lowercase();
         assert!(first.source.to_lowercase().contains(&expected),"正在播放的客户端不符：{}",first.source);
         for _ in 0..4 {
             control(Transport::Next,&first.source);
@@ -1759,18 +1759,18 @@ mod tests {
     #[test]
     #[ignore="按指定来源发送一次播放控制，仅用于本机验收"]
     fn live_client_transport(){
-        let source=std::env::var("JARVIS_CONTROL_SOURCE").unwrap();
-        let cmd=match std::env::var("JARVIS_CONTROL").unwrap().as_str(){"next"=>Transport::Next,"prev"=>Transport::Prev,"toggle"=>Transport::Toggle,_=>panic!("未知控制")};
+        let source=std::env::var("QIYU_CONTROL_SOURCE").unwrap();
+        let cmd=match std::env::var("QIYU_CONTROL").unwrap().as_str(){"next"=>Transport::Next,"prev"=>Transport::Prev,"toggle"=>Transport::Toggle,_=>panic!("未知控制")};
         control(cmd,&source);
     }
 
     #[cfg(windows)]
     #[test]
-    #[ignore="真实客户端进度跳转验收；结束后恢复位置，需要 JARVIS_CONTROL_SOURCE"]
+    #[ignore="真实客户端进度跳转验收；结束后恢复位置，需要 QIYU_CONTROL_SOURCE"]
     fn live_client_seek(){
         use windows::Win32::{Foundation::POINT,UI::WindowsAndMessaging::{GetCursorPos,GetForegroundWindow}};
         let _apartment=init_winrt();
-        let source=std::env::var("JARVIS_CONTROL_SOURCE").unwrap();
+        let source=std::env::var("QIYU_CONTROL_SOURCE").unwrap();
         let manager=media_result(windows::Media::Control::GlobalSystemMediaTransportControlsSessionManager::RequestAsync).unwrap();
         let snapshot=||{
             let mut rows=Vec::new();
@@ -1847,7 +1847,7 @@ mod tests {
     #[ignore="暂停指定客户端之外的系统媒体会话，隔离本机播放验收"]
     fn live_pause_other_clients(){
         let _apartment=init_winrt();
-        let keep=std::env::var("JARVIS_CONTROL_SOURCE").unwrap();
+        let keep=std::env::var("QIYU_CONTROL_SOURCE").unwrap();
         let manager=media_result(windows::Media::Control::GlobalSystemMediaTransportControlsSessionManager::RequestAsync).unwrap();
         for session in manager.GetSessions().unwrap() {
             let source=session.SourceAppUserModelId().unwrap().to_string();
@@ -1879,7 +1879,7 @@ mod tests {
         println!("歌曲={} 歌手={} 曲长={} 进度={} 播放={} 读取耗时={:?}",first.title,first.artist,first.duration,first.position,first.playing,start.elapsed());
         assert!(first.source.eq_ignore_ascii_case("kugou") && first.is_music());
         assert!(first.duration>0.0 && first.position<=first.duration);
-        if let Ok(expected)=std::env::var("JARVIS_EXPECT_DURATION"){assert!((first.duration-expected.parse::<f64>().unwrap()).abs()<1.0);}
+        if let Ok(expected)=std::env::var("QIYU_EXPECT_DURATION"){assert!((first.duration-expected.parse::<f64>().unwrap()).abs()<1.0);}
         std::thread::sleep(Duration::from_secs(3));
         let next=query(&mut cache).unwrap();assert_eq!(next.title,first.title);
         assert_eq!(next.duration,first.duration);
@@ -1941,9 +1941,9 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    #[ignore="需要指定 JARVIS_EXPECT_SOURCE，并在本机播放该客户端的音乐"]
+    #[ignore="需要指定 QIYU_EXPECT_SOURCE，并在本机播放该客户端的音乐"]
     fn live_music_client_cover_lyrics_and_progress(){
-        let expected=std::env::var("JARVIS_EXPECT_SOURCE").expect("请指定实测客户端").to_lowercase();
+        let expected=std::env::var("QIYU_EXPECT_SOURCE").expect("请指定实测客户端").to_lowercase();
         let state=shared();let _poller=spawn_poller(state.clone(),eframe::egui::Context::default());
         let start=std::time::Instant::now();
         let first=loop{
@@ -1969,7 +1969,7 @@ mod tests {
     #[test]
     #[ignore="验证指定实际客户端的切歌、暂停和恢复，不依赖在线歌词服务"]
     fn live_playback_switch_pause_progress(){
-        let expected=std::env::var("JARVIS_EXPECT_SOURCE").unwrap().to_lowercase();
+        let expected=std::env::var("QIYU_EXPECT_SOURCE").unwrap().to_lowercase();
         let state=shared();let _poller=spawn_poller(state.clone(),eframe::egui::Context::default());
         let wait=|predicate:&dyn Fn(&NowPlaying)->bool|{
             let start=std::time::Instant::now();loop {
@@ -2007,7 +2007,7 @@ mod tests {
         println!("当前媒体：{} / {}；来源 {}；类型 {:?}",np.title,np.artist,np.source,np.kind());
         let cover=np.artwork.expect("当前媒体会话没有可读封面");
         println!("系统封面尺寸：{}×{}",cover.size[0],cover.size[1]);
-        if let Ok(path)=std::env::var("JARVIS_ARTWORK_PROBE") {
+        if let Ok(path)=std::env::var("QIYU_ARTWORK_PROBE") {
             let pixels:Vec<u8>=cover.pixels.iter().flat_map(|p|p.to_srgba_unmultiplied()).collect();
             image::save_buffer(path,&pixels,cover.size[0] as u32,cover.size[1] as u32,image::ColorType::Rgba8).unwrap();
         }

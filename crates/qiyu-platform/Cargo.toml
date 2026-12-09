@@ -1,0 +1,11 @@
+[package]
+name = "qiyu-platform"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "栖屿的平台能力协议：媒体、显示、无线设备、通知、电源与天气"
+
+[dependencies]
+chrono = { version = "0.4", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+qiyu-core = { path = "../qiyu-core" }

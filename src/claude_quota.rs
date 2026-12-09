@@ -8,8 +8,8 @@ use std::{fs,path::{Path,PathBuf}};
 mod desktop_cache;
 
 const HISTORY:&str="plan-usage-history.json";
-const CODE_USAGE:&str="jarvis-usage.json";
-const COLLECTOR:&str="jarvis-statusline.ps1";
+const CODE_USAGE:&str="qiyu-usage.json";
+const COLLECTOR:&str="qiyu-statusline.ps1";
 pub(super) struct Profile {pub slot:String,pub label:String}
 
 pub(super) fn paths(roaming:&Path,local:&Path)->Vec<PathBuf>{
@@ -23,8 +23,12 @@ pub(super) fn paths(roaming:&Path,local:&Path)->Vec<PathBuf>{
     paths.retain(|p|p.is_file());paths.sort();paths.dedup();paths
 }
 pub(super) fn is_desktop(path:&Path)->bool{matches!(path.file_name().and_then(|s|s.to_str()),Some("config.json"|HISTORY))}
+fn usage_path(dir:&Path)->PathBuf {
+    let current=dir.join(CODE_USAGE); let old=dir.join("jarvis-usage.json");
+    if !current.exists() && old.is_file() {old} else {current}
+}
 pub(super) fn local_source(path:&Path)->PathBuf{
-    if path.file_name().is_some_and(|s|s==".credentials.json"||s=="settings.json"){path.with_file_name(CODE_USAGE)}else{path.to_owned()}
+    if path.file_name().is_some_and(|s|s==".credentials.json"||s=="settings.json"||s=="jarvis-usage.json"||s==CODE_USAGE){path.parent().map(usage_path).unwrap_or_else(||path.with_file_name(CODE_USAGE))}else{path.to_owned()}
 }
 fn read_json(path:&Path)->Result<Value,String>{
     let raw=fs::read(path).map_err(|_|"尚无 Claude 本地用量记录，请在官方客户端使用后刷新".to_string())?;
@@ -68,7 +72,7 @@ fn desktop_record(path:&Path,account:Option<&Account>,verified_cache:&Path)->Res
             snapshot.windows.push(Window{label:label.into(),seconds:Some(seconds),remaining:(100.0-used) as f32,reset:None,amount:None});
         }
     }
-    // 历史和浏览器缓存均按组织保存。账号配置较新时，只能回显贾维斯已为该账号核验过的快照。
+    // 历史和浏览器缓存均按组织保存。账号配置较新时，只能回显栖屿已为该账号核验过的快照。
     if let Some(cached)=desktop_cache::read(&path.with_file_name("Cache").join("Cache_Data"),org,snapshot.at,now/1000)
         .filter(|s|s.at*1000>login_stamp){
         snapshot=cached;
@@ -112,21 +116,24 @@ pub(super) fn fetch(account:&Account)->Result<Snapshot,String>{
     snapshot.windows.sort_by_key(|w|w.seconds);Ok(snapshot)
 }
 pub(super) fn code_path()->PathBuf{
-    std::env::var_os("CLAUDE_CONFIG_DIR").filter(|s|!s.is_empty()).map(PathBuf::from).unwrap_or_else(||std::env::var_os("USERPROFILE").or_else(||std::env::var_os("HOME")).map(PathBuf::from).unwrap_or_default().join(".claude")).join(CODE_USAGE)
+    usage_path(&std::env::var_os("CLAUDE_CONFIG_DIR").filter(|s|!s.is_empty()).map(PathBuf::from).unwrap_or_else(||std::env::var_os("USERPROFILE").or_else(||std::env::var_os("HOME")).map(PathBuf::from).unwrap_or_default().join(".claude")))
 }
 pub(super) fn install_code_collector(path:&Path)->Result<(),String>{
     code_identity(path)?;let dir=path.parent().ok_or("未找到 Claude Code 目录")?;let settings_path=dir.join("settings.json");
     let mut settings=if settings_path.is_file(){read_json(&settings_path)?}else{json!({})};
     if !settings.is_object(){return Err("Claude Code 的 settings.json 顶层必须是 JSON 对象，请修正后重试".into());}
     let script=dir.join(COLLECTOR);let command=format!("powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File \"{}\"",script.to_string_lossy().replace('\\',"/"));
-    if !settings["statusLine"].is_null()&&settings["statusLine"]["command"].as_str()!=Some(command.as_str()){
+    let old_script=dir.join("jarvis-statusline.ps1");
+    let old_command=format!("powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File \"{}\"",old_script.to_string_lossy().replace('\\',"/"));
+    let old_line = settings["statusLine"]["command"].as_str()==Some(&old_command) && settings["statusLine"]["type"]=="command";
+    if !old_line && !settings["statusLine"].is_null()&&settings["statusLine"]["command"].as_str()!=Some(command.as_str()){
         return Err("Claude Code 已有状态栏配置，已保留；可选择现有脚本导出的本地用量 JSON".into());
     }
-    let needs_status_line=settings["statusLine"].is_null();
+    let needs_status_line=old_line || settings["statusLine"].is_null();
     let script_content=format!("\u{feff}{}",include_str!("../scripts/claude-statusline.ps1"));
     crate::model::atomic_write(&script,script_content.as_bytes()).map_err(|_|"无法保存 Claude 本地采集脚本".to_string())?;
     if !needs_status_line{return Ok(());}
-    settings["statusLine"]=json!({"type":"command","command":command});
+    settings["statusLine"]["type"]=json!("command");settings["statusLine"]["command"]=json!(command);
     crate::model::atomic_write(&settings_path,&serde_json::to_vec_pretty(&settings).map_err(|_|"无法保存 Claude Code 设置")?).map_err(|_|"无法更新 Claude Code 状态栏配置".into())
 }
 
@@ -155,7 +162,7 @@ mod tests {
             assert_eq!(fs::read(&account.source).unwrap(),identity);assert_eq!(fs::read(history_path).unwrap(),history);count+=1;
         }assert!(count>0,"尚无已绑定的 Claude 桌面版账号");
     }
-    fn dir()->PathBuf{let p=std::env::temp_dir().join(format!("jarvis-local-claude-{}",std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(&p).unwrap();p}
+    fn dir()->PathBuf{let p=std::env::temp_dir().join(format!("qiyu-local-claude-{}",std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));fs::create_dir_all(&p).unwrap();p}
     fn earlier_login(path:&Path){
         let stamp=std::time::SystemTime::now()-std::time::Duration::from_secs(300);
         fs::File::options().write(true).open(path).unwrap().set_modified(stamp).unwrap();
@@ -173,7 +180,7 @@ mod tests {
         // 退出只保存窗口状态，账号标识没有变化。
         fs::write(&path,json!({"lastKnownAccountUuid":"owner","windowBounds":{"width":1200}}).to_string()).unwrap();
         let (_,after)=desktop_record(&path,Some(&saved),&cache).expect("已绑定账号退出后仍应显示自己的历史记录");assert_eq!((after.at,&after.windows),(before.at,&before.windows));assert_eq!(fs::read_to_string(dir.join(HISTORY)).unwrap(),history);
-        let (_,restored)=desktop_record(&path,Some(&saved.clone()),&cache).unwrap();assert_eq!((restored.at,&restored.windows),(before.at,&before.windows),"贾维斯重新启动后也应保留历史额度");
+        let (_,restored)=desktop_record(&path,Some(&saved.clone()),&cache).unwrap();assert_eq!((restored.at,&restored.windows),(before.at,&before.windows),"栖屿重新启动后也应保留历史额度");
         fs::write(&path,json!({"lastKnownAccountUuid":"different-owner"}).to_string()).unwrap();assert!(fetch(&saved).is_err(),"真正切换账号后不能继续读取当前来源的历史");let _=fs::remove_dir_all(dir);
     }
     #[test]
@@ -278,7 +285,7 @@ mod tests {
     }
     #[test]
     fn local_desktop_history_works_without_a_login_token_and_keeps_the_record_time(){
-        let dir=std::env::temp_dir().join(format!("jarvis-local-claude-{}",std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let dir=std::env::temp_dir().join(format!("qiyu-local-claude-{}",std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
         fs::create_dir_all(&dir).unwrap();let source=dir.join("config.json");
         let identity=serde_json::json!({"lastKnownAccountUuid":"local-user","oauth:tokenCacheV2":"unreadable-token"}).to_string();
         fs::write(&source,&identity).unwrap();earlier_login(&source);

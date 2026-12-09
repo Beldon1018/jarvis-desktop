@@ -181,7 +181,7 @@ impl Worker {
         let shared = Arc::new(Shared::default());
         let worker = shared.clone();
         let thread = thread::Builder::new()
-            .name("jarvis-halo".into())
+            .name("qiyu-halo".into())
             .spawn(move || supervise(&exe, &worker))?;
         Ok(Self {
             shared,
@@ -407,7 +407,7 @@ fn session(exe: &Path, shared: &Shared) -> io::Result<()> {
     let (tx, requests) = mpsc::sync_channel(1);
     let (responses, rx) = mpsc::sync_channel(1);
     let io = thread::Builder::new()
-        .name("jarvis-halo-stdio".into())
+        .name("qiyu-halo-stdio".into())
         .spawn(move || {
             let _ = serve_pipes(stdin, stdout, requests, responses);
         })?;

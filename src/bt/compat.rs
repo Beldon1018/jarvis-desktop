@@ -5,7 +5,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-const PACKAGE_ID: &str = "jarvis.wireless-receivers";
+const PACKAGE_ID: &str = "qiyu.wireless-receivers";
 #[cfg(windows)]
 const BUILTIN: &[u8] = include_bytes!("../../assets/builtin-usb-receivers.json");
 
@@ -61,11 +61,11 @@ pub(crate) struct Package {
 impl Package {
     pub(crate) fn parse(raw: &[u8]) -> Result<Self, &'static str> {
         let manifest: Manifest = serde_json::from_slice(raw).map_err(|_| "兼容包格式无效")?;
-        if manifest.id != PACKAGE_ID {
-            return Err("此文件不是贾维斯无线设备兼容包");
+        if manifest.id != PACKAGE_ID && manifest.id != "jarvis.wireless-receivers" {
+            return Err("此文件不是栖屿无线设备兼容包");
         }
         if !matches!(manifest.api_version, 1 | 2) {
-            return Err("当前贾维斯版本不支持此兼容包接口");
+            return Err("当前栖屿版本不支持此兼容包接口");
         }
         if manifest.api_version == 1
             && manifest

@@ -4,7 +4,7 @@
 //! 这里统一做设置过滤、去重、正文保护和点击动作解析。UI 不再关心消息来自
 //! Windows 通知中心、macOS Accessibility 还是第三方聊天适配器。
 
-use jarvis_platform::notification::{NotificationEvent, NotificationKind};
+use qiyu_platform::notification::{NotificationEvent, NotificationKind};
 use std::collections::{HashMap, VecDeque};
 
 #[derive(Clone, Debug, PartialEq)]

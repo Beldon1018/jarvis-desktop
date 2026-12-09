@@ -46,7 +46,7 @@ fn request(agent:&ureq::Agent,provider:Provider,source:&str,key:&str,cancel:Opti
     }
 }
 #[cfg(windows)]
-fn credential(slot:&str)->Result<keyring::Entry,String>{keyring::Entry::new("Jarvis.ApiQuota",slot).map_err(|_|"无法打开 Windows 凭据管理器".into())}
+fn credential(slot:&str)->Result<crate::credential_store::Entry,String>{crate::credential_store::Entry::new("Qiyu.ApiQuota",slot).map_err(|_|"无法打开 Windows 凭据管理器".into())}
 #[cfg(windows)]
 fn save(slot:&str,key:&str)->Result<(),String>{
     if slot.starts_with("script-"){

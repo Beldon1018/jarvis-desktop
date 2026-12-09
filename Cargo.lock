@@ -1468,12 +1468,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 
 [[package]]
-name = "jarvis-core"
+name = "qiyu-core"
 version = "0.1.0"
 
 [[package]]
-name = "jarvis-desktop"
-version = "0.1.1"
+name = "qiyu-desktop"
+version = "0.1.2"
 dependencies = [
  "ab_glyph",
  "base64 0.22.1",
@@ -1489,12 +1489,12 @@ dependencies = [
  "image",
  "imap",
  "imap-proto",
- "jarvis-core",
- "jarvis-features",
- "jarvis-macos",
- "jarvis-platform",
- "jarvis-ui",
- "jarvis-windows",
+ "qiyu-core",
+ "qiyu-features",
+ "qiyu-macos",
+ "qiyu-platform",
+ "qiyu-ui",
+ "qiyu-windows",
  "keyring",
  "mailparse",
  "memmap2",
@@ -1511,6 +1511,7 @@ dependencies = [
  "serde_json",
  "svgtypes",
  "sysinfo",
+ "tempfile",
  "tungstenite",
  "ureq",
  "url",
@@ -1523,7 +1524,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "jarvis-features"
+name = "qiyu-features"
 version = "0.1.0"
 dependencies = [
  "chrono",
@@ -1533,14 +1534,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "jarvis-macos"
+name = "qiyu-macos"
 version = "0.1.0"
 dependencies = [
  "block2 0.6.2",
  "core-foundation 0.9.4",
  "core-graphics",
- "jarvis-core",
- "jarvis-platform",
+ "qiyu-core",
+ "qiyu-platform",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
@@ -1553,32 +1554,32 @@ dependencies = [
 ]
 
 [[package]]
-name = "jarvis-platform"
+name = "qiyu-platform"
 version = "0.1.0"
 dependencies = [
  "chrono",
- "jarvis-core",
+ "qiyu-core",
  "serde",
 ]
 
 [[package]]
-name = "jarvis-ui"
+name = "qiyu-ui"
 version = "0.1.0"
 dependencies = [
  "eframe",
  "image",
- "jarvis-core",
+ "qiyu-core",
  "memmap2",
 ]
 
 [[package]]
-name = "jarvis-windows"
+name = "qiyu-windows"
 version = "0.1.0"
 dependencies = [
  "eframe",
- "jarvis-core",
- "jarvis-platform",
- "jarvis-ui",
+ "qiyu-core",
+ "qiyu-platform",
+ "qiyu-ui",
  "windows 0.58.0",
  "windows-sys 0.61.2",
 ]

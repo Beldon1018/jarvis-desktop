@@ -18,7 +18,7 @@ class Fixture:
         self.thread_id = str(uuid4())
         self.turn_id = str(uuid4())
         self.item_id = str(uuid4())
-        self.request_id = "jarvis-fixture-1"
+        self.request_id = "qiyu-fixture-1"
         self.clients = {}
         self.subscribed = set()
         self.replayed = set()
@@ -47,7 +47,7 @@ class Fixture:
         return {"id": self.turn_id, "items": [self.command("completed" if self.finished else "inProgress")] if self.kind == "approval" else [], "status": "completed" if self.finished else "inProgress", "error": None, "startedAt": self.started}
 
     def command(self, status):
-        return {"id": self.item_id, "type": "commandExecution", "command": "Write-Output jarvis-fixture", "cwd": str(self.root / "workspace"), "processId": None, "source": "agent", "status": status, "commandActions": [], "aggregatedOutput": None, "exitCode": None, "durationMs": None}
+        return {"id": self.item_id, "type": "commandExecution", "command": "Write-Output qiyu-fixture", "cwd": str(self.root / "workspace"), "processId": None, "source": "agent", "status": status, "commandActions": [], "aggregatedOutput": None, "exitCode": None, "durationMs": None}
 
     async def send(self, socket, value):
         try:
@@ -66,7 +66,7 @@ class Fixture:
         scope = {"threadId": self.thread_id, "turnId": self.turn_id, "itemId": self.item_id}
         if self.kind == "approval":
             method = "item/commandExecution/requestApproval"
-            scope.update({"startedAtMs": self.started * 1000, "command": "Write-Output jarvis-fixture", "cwd": str(self.root / "workspace"), "reason": "隔离联调中的模拟确认", "availableDecisions": ["accept", "decline", "cancel"]})
+            scope.update({"startedAtMs": self.started * 1000, "command": "Write-Output qiyu-fixture", "cwd": str(self.root / "workspace"), "reason": "隔离联调中的模拟确认", "availableDecisions": ["accept", "decline", "cancel"]})
         else:
             method = "item/tool/requestUserInput"
             scope["isBlocking"] = True
@@ -88,7 +88,7 @@ class Fixture:
         if method == "initialize":
             client = params.get("clientInfo", {}).get("name", "unknown")
             self.clients[socket] = client
-            return {"userAgent": "codex/0.150.0 jarvis-test", "codexHome": str(self.root / "codex"), "platformFamily": "windows", "platformOs": "windows"}
+            return {"userAgent": "codex/0.150.0 qiyu-test", "codexHome": str(self.root / "codex"), "platformFamily": "windows", "platformOs": "windows"}
         if method == "account/read":
             return {"account": {"type": "apiKey"}, "requiresOpenaiAuth": False, "userId": None}
         if method == "getAuthStatus":
@@ -136,7 +136,7 @@ class Fixture:
         if method == "skills/list":
             return {"data": [{"cwd": str(self.root / "workspace"), "skills": [], "errors": []}]}
         if method == "marketplace/add":
-            return {"marketplaceName": "jarvis-fixture", "installedRoot": str(self.root / "codex"), "alreadyAdded": True}
+            return {"marketplaceName": "qiyu-fixture", "installedRoot": str(self.root / "codex"), "alreadyAdded": True}
         if method == "plugin/list":
             return {"marketplaces": [], "featuredPluginIds": [], "marketplaceLoadErrors": []}
         if method in ("app/list", "mcpServerStatus/list", "experimentalFeature/list"):

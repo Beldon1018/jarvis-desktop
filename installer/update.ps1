@@ -2,7 +2,7 @@ param([Parameter(Mandatory=$true)][string]$WorkPath, [Parameter(Mandatory=$true)
 $ErrorActionPreference = 'Stop'
 # 更新只使用当前 PowerShell 自带模块，避免继承其他终端版本的模块路径。
 $env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')
-$cacheAlias = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'Jarvis\Updates')).TrimEnd('\')
+$cacheAlias = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'Qiyu\Updates')).TrimEnd('\')
 $workRoot = [IO.Path]::GetFullPath($WorkPath).TrimEnd('\')
 $target = [IO.Path]::GetFullPath($TargetExe)
 $targetDir = Split-Path $target -Parent
@@ -26,14 +26,14 @@ function Resolve-UpdateRoot([string]$Directory) {
     if ($path.Length -gt [IO.Path]::GetPathRoot($path).Length) { $path = $path.TrimEnd('\') }
     if (-not (Test-LinkedPath $path)) { return $path }
     # Windows PowerShell 5.1 的 Resolve-Path 不会展开父目录联接，按目录句柄取得最终路径。
-    if (-not ('JarvisUpdatePath' -as [type])) {
+    if (-not ('QiyuUpdatePath' -as [type])) {
         Add-Type -TypeDefinition @'
 using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
-public static class JarvisUpdatePath {
+public static class QiyuUpdatePath {
     [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
     private static extern SafeFileHandle CreateFile(string path, uint access, uint share, IntPtr security,
         uint disposition, uint flags, IntPtr template);
@@ -55,12 +55,12 @@ public static class JarvisUpdatePath {
 }
 '@
     }
-    return [JarvisUpdatePath]::Directory($path)
+    return [QiyuUpdatePath]::Directory($path)
 }
 try {
     if (-not $workRoot.StartsWith($cacheAlias + '\', [StringComparison]::OrdinalIgnoreCase)) { throw '更新缓存目录无效。' }
     # 仅解析系统配置根和当前程序所在目录；专用缓存内的目录与目标文件继续逐项检查。
-    $cacheRoot = Join-Path (Resolve-UpdateRoot $env:LOCALAPPDATA) 'Jarvis\Updates'
+    $cacheRoot = Join-Path (Resolve-UpdateRoot $env:LOCALAPPDATA) 'Qiyu\Updates'
     $workRoot = Join-Path $cacheRoot $workRoot.Substring($cacheAlias.Length + 1)
     Assert-PlainPath $workRoot
     $workChecked = $true
@@ -68,7 +68,7 @@ try {
     $target = Join-Path $targetDir ([IO.Path]::GetFileName($target))
     Assert-PlainPath $target
     if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { throw '找不到当前程序。' }
-    $staged = Join-Path $targetDir ('jarvis-update-' + [Guid]::NewGuid().ToString('N') + '.exe')
+    $staged = Join-Path $targetDir ('qiyu-update-' + [Guid]::NewGuid().ToString('N') + '.exe')
     $backup = Join-Path $workRoot 'previous.exe'
     $version = (Get-Content -LiteralPath (Join-Path $workRoot 'version.txt') -Raw).Trim()
     if ($version -notmatch '^\d+\.\d+\.\d+$') { throw '更新版本号无效。' }
@@ -78,9 +78,9 @@ try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [IO.Compression.ZipFile]::OpenRead($archive)
     try {
-        $name = 'Jarvis-v' + $version + '-windows-x64/jarvis.exe'
+        $name = 'Qiyu-v' + $version + '-windows-x64/qiyu.exe'
         $entries = @($zip.Entries | Where-Object {$_.FullName.Replace('\','/') -ceq $name})
-        if ($entries.Count -ne 1 -or $entries[0].Length -gt 200MB) { throw '更新包中缺少唯一的贾维斯程序。' }
+        if ($entries.Count -ne 1 -or $entries[0].Length -gt 200MB) { throw '更新包中缺少唯一的栖屿程序。' }
         [IO.Compression.ZipFileExtensions]::ExtractToFile($entries[0], $staged)
     } finally { $zip.Dispose() }
     $actual = [Diagnostics.FileVersionInfo]::GetVersionInfo($staged).FileVersion
@@ -88,7 +88,7 @@ try {
     Set-Content -LiteralPath (Join-Path $workRoot 'ready') -Value 'ok'
     if ($ParentProcessId -gt 0) {
         $parent = Get-Process -Id $ParentProcessId -ErrorAction SilentlyContinue
-        if ($parent -and -not $parent.WaitForExit(60000)) { throw '贾维斯尚未退出，请稍后重试。' }
+        if ($parent -and -not $parent.WaitForExit(60000)) { throw '栖屿尚未退出，请稍后重试。' }
     }
     $exited = $true
     # 缓存可能启用 EFS；先复制备份，避免原子替换时跨加密边界移动旧程序。
@@ -96,24 +96,24 @@ try {
     [IO.File]::Replace($staged, $target, [NullString]::Value)
     $replaced = $true
     if (-not $NoRestart) { Start-Process -FilePath $target -WorkingDirectory $targetDir -WindowStyle Hidden }
-    $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Jarvis'
+    $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Qiyu'
     $registered = Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue
     $registeredDir = $null
     if ($registered -and $registered.InstallLocation) { try { $registeredDir = Resolve-UpdateRoot $registered.InstallLocation } catch { } }
     if ([string]::Equals($registeredDir, $targetDir, [StringComparison]::OrdinalIgnoreCase)) {
         Set-ItemProperty -LiteralPath $key -Name DisplayVersion -Value $version -ErrorAction SilentlyContinue
-        # 只统计贾维斯自己的文件，软件管家不会把共享安装文件夹的大小算到贾维斯头上。
-        $own = @('jarvis.exe','Uninstall.exe','LICENSE','THIRD_PARTY_NOTICES.txt') | ForEach-Object { Join-Path $targetDir $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
+        # 只统计栖屿自己的文件，软件管家不会把共享安装文件夹的大小算到栖屿头上。
+        $own = @('qiyu.exe','qiyu-codex-adapter.exe','Uninstall.exe','LICENSE','THIRD_PARTY_NOTICES.txt') | ForEach-Object { Join-Path $targetDir $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
         $sizeKb = [int][Math]::Ceiling((($own | ForEach-Object { (Get-Item -LiteralPath $_).Length }) | Measure-Object -Sum).Sum / 1KB)
         if ($sizeKb -gt 0) { Set-ItemProperty -LiteralPath $key -Name EstimatedSize -Value $sizeKb -Type DWord -ErrorAction SilentlyContinue }
         # 将旧版诊断快捷方式统一指向程序的诊断入口。失败不影响更新。
         try {
-            $link = Join-Path ([Environment]::GetFolderPath('Programs')) '收集贾维斯诊断.lnk'
+            $link = Join-Path ([Environment]::GetFolderPath('Programs')) '收集栖屿诊断.lnk'
             $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
             $shortcut.TargetPath = $target; $shortcut.Arguments = '--collect-diagnostics'
             $shortcut.WorkingDirectory = $targetDir; $shortcut.IconLocation = "$target,0"; $shortcut.Save()
         } catch { }
-        foreach ($legacy in @('收集贾维斯诊断.cmd', 'scripts\collect-diagnostics.ps1')) {
+        foreach ($legacy in @('收集栖屿诊断.cmd', 'scripts\collect-diagnostics.ps1')) {
             try { $path = Join-Path $targetDir $legacy; if (Test-Path -LiteralPath $path -PathType Leaf) { Assert-PlainPath $path; Remove-Item -LiteralPath $path -Force } } catch { }
         }
         try { $scripts = Join-Path $targetDir 'scripts'; if ((Test-Path -LiteralPath $scripts) -and -not (Get-ChildItem -LiteralPath $scripts -Force)) { Remove-Item -LiteralPath $scripts -Force } } catch { }
@@ -143,6 +143,6 @@ try {
     }
     if ($exited) { Start-Process -FilePath $target -WorkingDirectory $targetDir -WindowStyle Hidden }
     Add-Type -AssemblyName System.Windows.Forms
-    [System.Windows.Forms.MessageBox]::Show("更新未完成：$message`r`n原版本已保留，可稍后重试或通过浏览器下载。", '贾维斯更新') | Out-Null
+    [System.Windows.Forms.MessageBox]::Show("更新未完成：$message`r`n原版本已保留，可稍后重试或通过浏览器下载。", '栖屿更新') | Out-Null
     exit 1
 }

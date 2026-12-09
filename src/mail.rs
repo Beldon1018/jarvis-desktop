@@ -18,8 +18,8 @@ mod mail_proxy;
 #[path="mail_proxy_routing_tests.rs"]
 mod proxy_routing_tests;
 
-pub const SERVICE: &str = "Jarvis.Mail";
-pub const MICROSOFT_UNSUPPORTED: &str = "Outlook、Hotmail、Live 和 Microsoft 365 云邮箱需要 OAuth 授权，贾维斯暂不支持密码直连。";
+pub const SERVICE: &str = "Qiyu.Mail";
+pub const MICROSOFT_UNSUPPORTED: &str = "Outlook、Hotmail、Live 和 Microsoft 365 云邮箱需要 OAuth 授权，栖屿暂不支持密码直连。";
 
 // ---------------------------------------------------------------- 邮箱类型
 
@@ -106,17 +106,17 @@ impl Provider {
         match self {
             Provider::Microsoft => {
                 if crate::locale::is_english() {
-                    "Outlook, Hotmail, Live, and cloud Microsoft 365 accounts require OAuth. Jarvis cannot connect to them using a password."
+                    "Outlook, Hotmail, Live, and cloud Microsoft 365 accounts require OAuth. Qiyu cannot connect to them using a password."
                 } else {
                     MICROSOFT_UNSUPPORTED
                 }
             }
-            Provider::Custom => crate::tr!("向学校或单位管理员确认 IMAP 主机、TLS 端口及用户名。仅支持连接即加密的 IMAP over TLS（通常 993）与 LOGIN/应用专用密码。严格校验证书；不支持明文、STARTTLS、OAuth2 或网页登录/SSO。修改服务器或用户名必须重新输入该目标的授权码。", "Ask your administrator for the IMAP host, TLS port, and username. Jarvis requires IMAP over TLS from the start of the connection (usually on port 993) and uses LOGIN with an app password. Jarvis validates server certificates. Plaintext, STARTTLS, OAuth2, web sign-in, and SSO are unsupported. Enter a new app password when you change the server or username."),
-            Provider::Qq => crate::tr!("1. 登录 QQ 邮箱网页版，点右上角「设置」→ 左侧「账号与安全」。\n2. 在新页面选「安全设置」，向下找到「POP3/IMAP/SMTP/Exchange/CardDAV 服务」；未开启时先按提示开启。\n3. 点「生成授权码」，完成验证后复制到下方。这里填写授权码，不是 QQ 密码或邮箱独立密码。", "1. Sign in to QQ Mail on the web. Open Settings in the upper right, then Account & Security on the left.\\n2. Open Security Settings and find POP3/IMAP/SMTP/Exchange/CardDAV Services. Follow the prompts to enable them if needed.\\n3. Select Generate Authorization Code, complete verification, and paste the generated code into Jarvis."),
-            Provider::Mail163 | Provider::Mail126 => crate::tr!("1. 登录对应的网易邮箱网页版，点顶部「设置」→「POP3/SMTP/IMAP」。\n2. 确认「IMAP/SMTP 服务」已开启；首次开启时按提示完成验证。\n3. 在「授权密码管理」中点「新增授权密码」，完成验证后复制到下方。填写客户端授权码，不是邮箱登录密码。", "1. Sign in to your NetEase webmail and open Settings → POP3/SMTP/IMAP.\\n2. Enable IMAP/SMTP Service. Follow the verification prompts if this is your first time enabling it.\\n3. Under Authorization Passwords, select Add Authorization Password, complete verification, and paste the generated password into Jarvis."),
+            Provider::Custom => crate::tr!("向学校或单位管理员确认 IMAP 主机、TLS 端口及用户名。仅支持连接即加密的 IMAP over TLS（通常 993）与 LOGIN/应用专用密码。严格校验证书；不支持明文、STARTTLS、OAuth2 或网页登录/SSO。修改服务器或用户名必须重新输入该目标的授权码。", "Ask your administrator for the IMAP host, TLS port, and username. Qiyu requires IMAP over TLS from the start of the connection (usually on port 993) and uses LOGIN with an app password. Qiyu validates server certificates. Plaintext, STARTTLS, OAuth2, web sign-in, and SSO are unsupported. Enter a new app password when you change the server or username."),
+            Provider::Qq => crate::tr!("1. 登录 QQ 邮箱网页版，点右上角「设置」→ 左侧「账号与安全」。\n2. 在新页面选「安全设置」，向下找到「POP3/IMAP/SMTP/Exchange/CardDAV 服务」；未开启时先按提示开启。\n3. 点「生成授权码」，完成验证后复制到下方。这里填写授权码，不是 QQ 密码或邮箱独立密码。", "1. Sign in to QQ Mail on the web. Open Settings in the upper right, then Account & Security on the left.\\n2. Open Security Settings and find POP3/IMAP/SMTP/Exchange/CardDAV Services. Follow the prompts to enable them if needed.\\n3. Select Generate Authorization Code, complete verification, and paste the generated code into Qiyu."),
+            Provider::Mail163 | Provider::Mail126 => crate::tr!("1. 登录对应的网易邮箱网页版，点顶部「设置」→「POP3/SMTP/IMAP」。\n2. 确认「IMAP/SMTP 服务」已开启；首次开启时按提示完成验证。\n3. 在「授权密码管理」中点「新增授权密码」，完成验证后复制到下方。填写客户端授权码，不是邮箱登录密码。", "1. Sign in to your NetEase webmail and open Settings → POP3/SMTP/IMAP.\\n2. Enable IMAP/SMTP Service. Follow the verification prompts if this is your first time enabling it.\\n3. Under Authorization Passwords, select Add Authorization Password, complete verification, and paste the generated password into Qiyu."),
             Provider::Exmail => crate::tr!("1. 登录腾讯企业邮网页版，在「设置」→「收发信设置」检查 IMAP/SMTP 服务。\n2. 常见网页版在「设置」→「邮箱绑定」→「客户端专用密码」→「生成新密码」获取密码；启用安全登录后须使用专用密码。\n3. 企业版本和管理员策略可能不同。找不到入口或服务被禁用时，请让企业管理员确认客户端接入方式，不要照搬 QQ 邮箱的路径。", "1. Sign in to Tencent Exmail on the web and check IMAP/SMTP under Settings → Send and Receive.\\n2. In most versions, open Settings → Mailbox Binding → Client Password → Generate New Password. Secure sign-in requires this password.\\n3. If your organization's settings differ or IMAP is disabled, ask your administrator which mail client connections are allowed."),
-            Provider::ICloud => crate::tr!("1. 登录 Apple 账户页面，进入「登录和安全」→「App 专用密码」。\n2. 选择「生成 App 专用密码」，按提示填写名称并完成验证；账户需已开启双重认证。\n3. 邮箱栏填写完整的 iCloud 邮箱地址，下方填写刚生成的 App 专用密码，不是 Apple 账户密码。", "1. Sign in to your Apple Account and open Sign-In and Security → App-Specific Passwords.\\n2. Select Generate an App-Specific Password, enter a name, and complete verification. Two-factor authentication must be enabled.\\n3. Enter your full iCloud email address and the generated app-specific password in Jarvis."),
-            Provider::Gmail => crate::tr!("1. 登录 Google 账户，进入「安全性与登录」→「您的 Google 账号登录选项」→「开启两步验证」，按提示完成设置。\n2. 打开下方「应用专用密码」页面，输入应用名称（例如：贾维斯）并创建，复制生成的 16 位应用专用密码。\n3. 邮箱栏填完整 Gmail 地址，下方填应用专用密码，不是 Google 登录密码。若没有创建入口，请检查组织账号限制、高级保护或仅使用安全密钥的验证设置。", "1. Sign in to your Google Account. Under Security & sign-in, turn on 2-Step Verification.\\n2. Open App Passwords below, enter a name such as Jarvis, and copy the generated 16-character password.\\n3. Enter your full Gmail address and the app password in Jarvis. If you can't create an app password, check for organizational restrictions, Advanced Protection, or security-key-only verification."),
+            Provider::ICloud => crate::tr!("1. 登录 Apple 账户页面，进入「登录和安全」→「App 专用密码」。\n2. 选择「生成 App 专用密码」，按提示填写名称并完成验证；账户需已开启双重认证。\n3. 邮箱栏填写完整的 iCloud 邮箱地址，下方填写刚生成的 App 专用密码，不是 Apple 账户密码。", "1. Sign in to your Apple Account and open Sign-In and Security → App-Specific Passwords.\\n2. Select Generate an App-Specific Password, enter a name, and complete verification. Two-factor authentication must be enabled.\\n3. Enter your full iCloud email address and the generated app-specific password in Qiyu."),
+            Provider::Gmail => crate::tr!("1. 登录 Google 账户，进入「安全性与登录」→「您的 Google 账号登录选项」→「开启两步验证」，按提示完成设置。\n2. 打开下方「应用专用密码」页面，输入应用名称（例如：栖屿）并创建，复制生成的 16 位应用专用密码。\n3. 邮箱栏填完整 Gmail 地址，下方填应用专用密码，不是 Google 登录密码。若没有创建入口，请检查组织账号限制、高级保护或仅使用安全密钥的验证设置。", "1. Sign in to your Google Account. Under Security & sign-in, turn on 2-Step Verification.\\n2. Open App Passwords below, enter a name such as Qiyu, and copy the generated 16-character password.\\n3. Enter your full Gmail address and the app password in Qiyu. If you can't create an app password, check for organizational restrictions, Advanced Protection, or security-key-only verification."),
         }
     }
 
@@ -626,19 +626,19 @@ use crate::otp;
 pub mod secrets {
     /// 凭据只进系统安全存储；键是邮箱地址，值是授权码。
     pub fn save(email: &str, password: &str) -> Result<(), String> {
-        let entry = keyring::Entry::new(super::SERVICE, &email.to_ascii_lowercase())
+        let entry = crate::credential_store::Entry::new(super::SERVICE, &email.to_ascii_lowercase())
             .map_err(|e| crate::tr!("系统凭据库不可用：{e}", "System credential store unavailable: {e}";))?;
         entry.set_password(password).map_err(|e| crate::tr!("保存授权码失败：{e}", "Could not save the app password: {e}";))
     }
 
     pub fn load(email: &str) -> Result<String, String> {
-        let entry = keyring::Entry::new(super::SERVICE, &email.to_ascii_lowercase())
+        let entry = crate::credential_store::Entry::new(super::SERVICE, &email.to_ascii_lowercase())
             .map_err(|e| crate::tr!("系统凭据库不可用：{e}", "System credential store unavailable: {e}";))?;
         entry.get_password().map_err(|_| crate::tr!("没有保存授权码", "No app password saved").to_string())
     }
 
     pub fn delete(email: &str) {
-        if let Ok(entry) = keyring::Entry::new(super::SERVICE, &email.to_ascii_lowercase()) {
+        if let Ok(entry) = crate::credential_store::Entry::new(super::SERVICE, &email.to_ascii_lowercase()) {
             let _ = entry.delete_credential();
         }
     }
@@ -775,7 +775,7 @@ pub(crate) mod net {
         // 2) 网易系：LOGIN 之前先发 ID（RFC 2971）
         if account.provider.needs_id() {
             stream
-                .write_all(b"A0001 ID (\"name\" \"jarvis\" \"version\" \"0.5.5\" \"vendor\" \"jarvis\")\r\n")
+                .write_all(b"A0001 ID (\"name\" \"qiyu\" \"version\" \"0.5.5\" \"vendor\" \"qiyu\")\r\n")
                 .map_err(|e| crate::tr!("发送 ID 失败：{e}", "Could not send the ID command: {e}";))?;
             let _ = stream.flush();
             let mut ok = false;
@@ -903,7 +903,7 @@ mod service {
             let (ev_tx, ev_rx) = channel();
             let (cmd_tx, cmd_rx) = channel();
             let _ = std::thread::Builder::new()
-                .name("jarvis-mail".into())
+                .name("qiyu-mail".into())
                 .spawn(move || supervisor(cmd_rx, ev_tx));
             let (manage,done)=crate::mail_manage::start();
             Self { cmd: cmd_tx, ev: ev_rx,manage,done }
@@ -954,7 +954,7 @@ mod service {
                         let flag = stop.clone();
                         let ev = ev.clone();
                         let iv = interval.clone();
-                        let name = "jarvis-mail".to_string();
+                        let name = "qiyu-mail".to_string();
                         let running_account=account.clone();
                         if let Ok(handle) = std::thread::Builder::new()
                             .name(name)
@@ -967,7 +967,7 @@ mod service {
                 Cmd::Test(account, password) => {
                     let ev = ev.clone();
                     let _ = std::thread::Builder::new()
-                        .name("jarvis-mail-test".into())
+                        .name("qiyu-mail-test".into())
                         .spawn(move || {
                             let result = net::probe(&account, &password);
                             let _ = ev.send(Event::Test {
@@ -1454,8 +1454,8 @@ mod service {
                 match event {
                     Event::Status{status,..}=>println!("worker_status={status:?}"),
                     Event::Mail{new,item}=>{
-                        println!("worker_mail new={new} test_message={}",item.subject.starts_with("贾维斯"));
-                        if new && item.subject=="贾维斯后台监听实测" {
+                        println!("worker_mail new={new} test_message={}",item.subject.starts_with("栖屿"));
+                        if new && item.subject=="栖屿后台监听实测" {
                             service.sync(&[],120);return;
                         }
                     },
@@ -1474,9 +1474,9 @@ mod service {
         let mut session=net::connect(&account,&password).unwrap();session.examine("INBOX").unwrap();
         let (tx,rx)=std::sync::mpsc::channel();recent(&mut session,&account,&tx).unwrap();
         let items=rx.try_iter().filter_map(|ev|if let Event::Mail{item,..}=ev{Some(item)}else{None}).collect::<Vec<_>>();
-        let invite=items.iter().find(|m|m.subject=="【贾维斯测试】邮件日程邀请：收件箱合并验证").expect("测试邀请未到达");
-        assert_eq!(invite.meeting.as_ref().unwrap().uid,"jarvis-mail-test-20261103-1500");
-        let plain=items.iter().find(|m|m.subject=="JARVIS-DATE-TEST-20261103").expect("普通日期邮件未到达");
+        let invite=items.iter().find(|m|m.subject=="【栖屿测试】邮件日程邀请：收件箱合并验证").expect("测试邀请未到达");
+        assert_eq!(invite.meeting.as_ref().unwrap().uid,"qiyu-mail-test-20261103-1500");
+        let plain=items.iter().find(|m|m.subject=="QIYU-DATE-TEST-20261103").expect("普通日期邮件未到达");
         assert!(plain.meeting.is_none());session.logout().unwrap();
         println!("invitation_recognized=true plain_date_rejected=true");
     }
@@ -1526,7 +1526,7 @@ mod service {
         for event in &initial {if let Event::Mail{item,..}=event{
             println!("subject_chars={} sender_chars={} body_bytes={} links={} max_link_chars={}",item.subject.chars().count(),item.from.chars().count(),item.summary.len(),item.links.len(),item.links.iter().map(|l|l.label.chars().count()).max().unwrap_or(0));
         }}
-        let received=initial.iter().any(|e|matches!(e,Event::Mail{item,..} if item.subject=="贾维斯收信测试"&&item.code.as_deref()==Some("482731")&&!item.links.is_empty()));
+        let received=initial.iter().any(|e|matches!(e,Event::Mail{item,..} if item.subject=="栖屿收信测试"&&item.code.as_deref()==Some("482731")&&!item.links.is_empty()));
         println!("test_message_with_code_and_link={received}");
         fetch_new(&mut session,account,&mut last,&tx).expect("增量收取失败");
         let added=rx.try_iter().count();

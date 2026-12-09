@@ -1,4 +1,4 @@
-//! 画布贾维斯沿用宿主的眼睛、表情图集与配色。
+//! 画布栖屿沿用宿主的眼睛、表情图集与配色。
 
 use super::{geometry::Clip, CanvasTheme};
 use crate::{

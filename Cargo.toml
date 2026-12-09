@@ -1,38 +1,38 @@
 [package]
-name = "jarvis-desktop"
-version = "0.1.1"
+name = "qiyu-desktop"
+version = "0.1.2"
 edition = "2021"
 license = "MIT"
-description = "贾维斯：面向 Windows / macOS 的开源桌面灵动岛与信息中枢"
+description = "栖屿：面向 Windows / macOS 的开源桌面灵动岛与信息中枢"
 repository = "https://github.com/Beldon1018/jarvis-desktop"
 homepage = "https://github.com/Beldon1018/jarvis-desktop"
-default-run = "jarvis"
+default-run = "qiyu"
 
 [lib]
-name = "jarvis"
+name = "qiyu"
 path = "src/lib.rs"
 
 [[bin]]
-name = "jarvis"
+name = "qiyu"
 path = "src/main.rs"
 
 [[bin]]
-name = "jarvis-codex-adapter"
-path = "src/bin/jarvis-codex-adapter.rs"
+name = "qiyu-codex-adapter"
+path = "src/bin/qiyu-codex-adapter.rs"
 
 # 无窗口演示录制器：脚本驱动 + 软件光栅化，输出 RGBA 帧流给 ffmpeg。
 [[bin]]
-name = "jarvis-record"
-path = "src/bin/jarvis-record/main.rs"
+name = "qiyu-record"
+path = "src/bin/qiyu-record/main.rs"
 required-features = ["record"]
 
 [features]
 record = []
-sdk-js = ["dep:ab_glyph", "jarvis-ui/sdk-js"]
+sdk-js = ["dep:ab_glyph", "qiyu-ui/sdk-js"]
 sdk-material = [
   "dep:bytemuck", "dep:pollster",
   "eframe/direct-composition",
-  "jarvis-windows/sdk-material",
+  "qiyu-windows/sdk-material",
   "windows/Graphics", "windows/Graphics_Capture", "windows/Graphics_DirectX", "windows/Graphics_DirectX_Direct3D11",
   "windows/Win32_Graphics_Direct3D", "windows/Win32_Graphics_Direct3D11",
   "windows/Win32_Graphics_Dxgi", "windows/Win32_Graphics_Dxgi_Common",
@@ -51,10 +51,11 @@ wgpu-hal = { path = "vendor/wgpu-hal" }
 ureq = { path = "vendor/ureq" }
 
 [dependencies]
-jarvis-core = { path = "crates/jarvis-core" }
-jarvis-platform = { path = "crates/jarvis-platform" }
-jarvis-ui = { path = "crates/jarvis-ui", default-features = false }
-jarvis-features = { path = "crates/jarvis-features" }
+tempfile = "3"
+qiyu-core = { path = "crates/qiyu-core" }
+qiyu-platform = { path = "crates/qiyu-platform" }
+qiyu-ui = { path = "crates/qiyu-ui", default-features = false }
+qiyu-features = { path = "crates/qiyu-features" }
 ab_glyph = { version = "0.2", optional = true }
 eframe = { version = "0.31", default-features = false, features = ["glow", "wgpu", "default_fonts"] }
 egui_extras = { version = "0.31", default-features = false, features = ["svg", "image"] }
@@ -83,7 +84,7 @@ wasmi = { version = "=0.46.0", optional = true, default-features = false, featur
 
 # Linux 下 winit 至少要一个后端才能编译（只用于开发/录制，正式目标是 Windows）。
 [target.'cfg(target_os = "macos")'.dependencies]
-jarvis-macos = { path = "crates/jarvis-macos" }
+qiyu-macos = { path = "crates/qiyu-macos" }
 sysinfo = "=0.38.4"
 rusqlite = { version = "0.32", features = ["bundled"] }
 # macOS 邮件、日历和天气凭据使用系统钥匙串；IMAP/TLS 与 Windows 共用同一套 Rust 实现。
@@ -97,7 +98,7 @@ ureq = { version = "2.12", default-features = false, features = ["native-tls", "
 eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts", "x11"] }
 
 [target.'cfg(windows)'.dependencies]
-jarvis-windows = { path = "crates/jarvis-windows" }
+qiyu-windows = { path = "crates/qiyu-windows" }
 bytemuck = { version = "1", features = ["derive"], optional = true }
 pollster = { version = "0.4", optional = true }
 zip = { version = "9.7", default-features = false, features = ["deflate-flate2"] }
@@ -175,5 +176,5 @@ strip = true
 panic = "abort"
 
 [workspace]
-members = ["crates/jarvis-core", "crates/jarvis-platform", "crates/jarvis-macos", "crates/jarvis-windows", "crates/jarvis-ui", "crates/jarvis-features"]
+members = ["crates/qiyu-core", "crates/qiyu-platform", "crates/qiyu-macos", "crates/qiyu-windows", "crates/qiyu-ui", "crates/qiyu-features"]
 resolver = "2"
