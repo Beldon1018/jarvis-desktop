@@ -1,20 +1,17 @@
-# Qiyu Release
+## 本次更新
 
-This release contains the Windows and macOS desktop builds produced by GitHub Actions.
+- 贾维斯正式更名为 **栖屿（Qiyu）**。Windows 新的主程序是 `qiyu.exe`，原有布局、设置与账号可接续使用；更新不会自动开启开机自启。
+- 默认吉祥物是探头猫：短暂经过时竖耳，停留后会抬头、朝光标歪头。「设置 → 外观 → 内置形象」可切换**探头猫、单眼光核、像素邮差**，重启后保留选择。
+- 修正收起状态下吉祥物、时钟的视觉对齐，以及歌词与专注计时器同时显示时的排布。
 
-## Assets
+## 下载与升级
 
-- `Qiyu.dmg` — macOS Universal build for Intel and Apple Silicon
-- `Qiyu-Setup-*-x64.exe` — Windows installer
-- `Qiyu-*-windows-x64.zip` — Windows portable build
-- `SHA256SUMS*.txt` — release checksums
+| 平台 | 文件 |
+| --- | --- |
+| Windows 10 / 11 x64 | `Qiyu-Setup-v0.1.2-x64.exe`（安装或升级） |
+| Windows x64 便携版 | `Qiyu-v0.1.2-windows-x64.zip` |
+| macOS · Intel / Apple Silicon | `Qiyu.dmg`（Universal） |
 
-## Build and trust notes
+Windows 用户不用先卸载：如果原版正在运行，请从托盘退出它，再打开「栖屿」。macOS 更换应用包后，可能需要重新授权辅助功能或自动化。
 
-- The macOS app currently uses ad-hoc signing. It is not yet signed with an Apple Developer ID or notarized.
-- The Windows binaries are currently unsigned and may show a SmartScreen warning.
-- See `QIYU-V2-REBUILD-PLAN.md` for the independent Qiyu Deck v2 rebuild plan.
-
-## Source and license
-
-This project is released under the MIT License. Third-party notices and historical attribution remain in the repository.
+附件 `SHA256SUMS.txt` 包含三个安装产物的 SHA-256。Windows 程序未做代码签名；macOS 应用为 ad-hoc 签名，未做 Apple 公证。

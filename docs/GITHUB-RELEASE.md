@@ -10,8 +10,10 @@
 python3 scripts/bump-version.py 0.1.2
 ```
 
-2. 提交并推送代码
-3. 创建与版本一致的标签并推送：
+2. 同步更新 `CHANGELOG.md` 与 `.github/RELEASE_NOTES.md` 中本次变化和下载文件名。
+
+3. 提交并推送代码
+4. 主分支 CI 通过后，创建与版本一致的标签并推送：
 
 ```bash
 git tag v0.1.2

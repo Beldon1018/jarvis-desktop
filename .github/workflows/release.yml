@@ -9,7 +9,7 @@ on:
       tag:
         description: "Release tag, for example v0.1.2"
         required: true
-        default: "v0.1.0"
+        default: "v0.1.2"
       draft:
         description: "Create the release as a draft"
         required: true
@@ -173,30 +173,19 @@ jobs:
           DRAFT: ${{ inputs.draft }}
         run: |
           set -euo pipefail
+          assets=(dist/Qiyu.dmg dist/Qiyu-Setup-v*-x64.exe dist/Qiyu-v*-windows-x64.zip
+                  dist/SHA256SUMS-macos.txt dist/SHA256SUMS-windows.txt dist/SHA256SUMS.txt)
           if gh release view "${RELEASE_TAG}" --repo "${REPOSITORY}" >/dev/null 2>&1; then
-            echo "Release ${RELEASE_TAG} already exists; updating assets."
-          elif gh api "repos/${REPOSITORY}/git/ref/tags/${RELEASE_TAG}" >/dev/null 2>&1; then
-            gh release create "${RELEASE_TAG}" \
-              --repo "${REPOSITORY}" \
-              --verify-tag \
-              --title "Qiyu ${RELEASE_TAG}" \
-              --notes-file .github/RELEASE_NOTES.md
+            # A deliberate rebuild of an existing release retains its publication state.
+            gh release upload "${RELEASE_TAG}" --repo "${REPOSITORY}" --clobber "${assets[@]}"
           else
-            draft_flag=()
-            if [[ "${DRAFT}" == "true" ]]; then draft_flag=(--draft); fi
-            gh release create "${RELEASE_TAG}" \
-              --repo "${REPOSITORY}" \
-              --target "${GITHUB_SHA}" \
-              --title "Qiyu ${RELEASE_TAG}" \
-              --notes-file .github/RELEASE_NOTES.md \
-              "${draft_flag[@]}"
+            args=(--repo "${REPOSITORY}" --title "栖屿 Qiyu ${RELEASE_TAG}" --notes-file .github/RELEASE_NOTES.md)
+            if gh api "repos/${REPOSITORY}/git/ref/tags/${RELEASE_TAG}" >/dev/null 2>&1; then
+              args+=(--verify-tag)
+            else
+              args+=(--target "${GITHUB_SHA}")
+            fi
+            if [[ "${DRAFT}" == "true" ]]; then args+=(--draft); fi
+            # Pass the assets at creation time so users never see an empty public release.
+            gh release create "${RELEASE_TAG}" "${args[@]}" "${assets[@]}"
           fi
-          gh release upload "${RELEASE_TAG}" \
-            --repo "${REPOSITORY}" \
-            --clobber \
-            dist/Qiyu.dmg \
-            dist/SHA256SUMS-macos.txt \
-            dist/Qiyu-Setup-v*-x64.exe \
-            dist/Qiyu-v*-windows-x64.zip \
-            dist/SHA256SUMS-windows.txt \
-            dist/SHA256SUMS.txt
