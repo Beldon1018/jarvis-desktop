@@ -385,6 +385,7 @@ pub struct Settings {
     pub dock: Dock,
     pub settings_theme: crate::settings_theme::SettingsTheme,
     pub pet: bool,
+    pub mascot_avatar: qiyu_ui::mascot::Avatar,
     pub minimal: bool,
     pub browser_minimal: bool,
     pub avoid_browsers: bool,
@@ -505,6 +506,7 @@ impl Default for Settings {
             dock: Dock::Top,
             settings_theme: Default::default(),
             pet: true,
+            mascot_avatar: Default::default(),
             minimal: false,
             browser_minimal: false,
             avoid_browsers: true,
@@ -711,6 +713,7 @@ impl Settings {
                 }
                 "oled_shift" => s.oled_shift = v != "0",
                 "pet" => s.pet = v == "1" || v.eq_ignore_ascii_case("true"),
+                "mascot_avatar" => s.mascot_avatar = qiyu_ui::mascot::Avatar::from_key(&v),
                 "minimal" => s.minimal = v == "1" || v.eq_ignore_ascii_case("true"),
                 "browser_minimal" => s.browser_minimal = v == "1",
                 "avoid_browsers" => s.avoid_browsers = v != "0",
@@ -967,6 +970,7 @@ impl Settings {
                         "0".to_string()
                     },
                 ),
+                ("mascot_avatar".into(), self.mascot_avatar.key().into()),
                 (
                     "minimal".into(),
                     if self.minimal {

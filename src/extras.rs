@@ -2840,8 +2840,17 @@ impl App {
                             if minimal!=self.settings.minimal {self.set_minimal(minimal);}
                             ui.separator();
                             let mut pet=self.settings.pet;
-                            setting_row(ui,crate::tr!("栖屿吉祥物", "Qiyu Mascot"),crate::tr!("收起时常驻，播放音乐时一起唱歌", "Show the mascot when collapsed and animate it during music playback"),&mut pet);
+                            setting_row(ui,crate::tr!("常驻吉祥物", "Resident mascot"),crate::tr!("在顶部或底部的收起岛上显示。更换形象不会移动其他组件。", "Show a companion on the collapsed top or bottom island without moving other items."),&mut pet);
                             if pet!=self.settings.pet {self.set_pet(pet);}
+                            #[cfg(feature="sdk-js")]
+                            let external_body=self.plugins.appearance_id(crate::sdk_spike::local::appearance_assets::Kind::PetBody).is_some();
+                            #[cfg(not(feature="sdk-js"))]
+                            let external_body=false;
+                            if !external_body {
+                                if crate::pet::picker::show(ui,&mut self.settings.mascot_avatar) {ctx.request_repaint_of(egui::ViewportId::ROOT);}
+                            } else {
+                                settings_hint(ui,crate::tr!("当前使用扩展形象，取消后可选择内置形象。", "Clear the custom body to choose a built-in mascot."));
+                            }
                             #[cfg(feature="sdk-js")]
                             {
                                 use crate::sdk_spike::local::appearance_assets::Kind;

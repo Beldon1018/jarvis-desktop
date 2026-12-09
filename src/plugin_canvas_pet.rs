@@ -103,7 +103,7 @@ impl DrawPets<'_> {
             _ => PetState::Awake,
         };
         let sampled = (runner.age * 30.0).floor() / 30.0;
-        runner.native.step(state, sampled, 0.65, [0.0; 2], false);
+        runner.native.step(state, sampled, 0.65, None, false);
 
         let pose = pose(pet.motion, sampled as f32);
         let mut card = c.faded(pet.opacity);

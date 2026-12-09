@@ -4,6 +4,7 @@
 //! 主题和页面组件随后迁入，根 crate 只通过 re-export 保持调用兼容。
 
 pub mod anim;
+pub mod mascot;
 pub mod glass;
 pub mod glass_shape;
 pub mod oled_shift;

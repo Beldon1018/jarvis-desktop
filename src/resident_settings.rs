@@ -155,11 +155,11 @@ impl crate::app::App {
                         if let Some(day)=&day {
                             day.draw_group(&c,x,clock);
                         }else{
-                            paint::clock(&c,x-paint::clock_width(&c,&clock_text,theme::size::PILL_CLOCK)/2.0,21.0,&clock_text,theme::size::PILL_CLOCK);
+                            paint::clock(&c,x-paint::clock_width(&c,&clock_text,theme::size::PILL_CLOCK)/2.0,paint::clock_baseline(&c,15.0,theme::size::PILL_CLOCK),&clock_text,theme::size::PILL_CLOCK);
                         }
                     },
                     WEATHER=>if let Some(snapshot)=weather_snapshot.as_ref(){self.paint_pill_weather(&c,x,&layout,snapshot);}else{crate::weather_ui::icon(&c,x,15.0,16.0,crate::weather::Kind::Partly);},
-                    PET=>self.pet.draw(&c,x,self.t,self.skin_palette()),
+                    PET=>self.pet.draw(&c,x,self.t,self.skin_palette(),self.settings.mascot_avatar),
                     MUSIC=>paint::playback_bars(&c,x,15.0,self.t,self.media.playing,theme::WHITE),
                     FOCUS=>crate::focus_bar::draw(&c,x,15.0,self.t,&self.pomo,self.phase_secs(self.pomo.phase),false),
                     BLUETOOTH if wireless_width>0.0=>self.draw_wireless_bar(&c,cx,&layout),

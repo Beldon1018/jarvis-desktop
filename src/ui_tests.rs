@@ -4910,6 +4910,173 @@ fn mascot_rest_and_focus_have_distinct_states(){
     h.app.pomo.running=true;assert_eq!(h.app.pet_state(),crate::extras::PetState::Focused);
 }
 
+/// 用实际绘制的两只前爪取样，不用布局目标反推已在屏幕上的猫。
+fn cat_footprint(h: &H) -> (Rect, [Pos2; 2]) {
+    let paws: Vec<_> = h.shapes.iter().filter_map(|s| match &s.shape {
+        egui::Shape::Ellipse(e) if e.fill == crate::pet::cat::PAW => Some((s.clip_rect, e.center)),
+        _ => None,
+    }).collect();
+    assert_eq!(paws.len(), 2, "探头猫应该有两只可见的前爪");
+    assert_eq!(paws[0].0, paws[1].0);
+    (paws[0].0, [paws[0].1, paws[1].1])
+}
+
+#[test]
+fn peeking_cat_keeps_its_feet_in_place_at_both_edges_and_clears_the_clock() {
+    use crate::model::{Dock, IslandShape};
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    for (dock, side) in [(Dock::Top, 1.0), (Dock::Bottom, -1.0)] {
+        for shape in [IslandShape::Pill, IslandShape::Notch] {
+            let mut h = H::new();
+            h.app.settings.dock = dock; h.app.settings.island_shape = shape;
+            h.app.settings.pet = true; h.system_idle = Some(0.0);
+            for _ in 0..90 { h.frame(vec![]); }
+            let (slot, paws) = cat_footprint(&h);
+            let clock=h.shapes.iter().find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text()=="09:41" => Some(t.visual_bounding_rect()), _=>None,
+            }).unwrap();
+            assert!((slot.width()-32.0).abs()<0.1 && (slot.height()-30.0).abs()<0.1);
+            assert!(h.region.contains_rect(slot) && slot.right()+3.0<clock.left(), "{dock:?} {shape:?}: {slot:?} {clock:?}");
+            assert!((paws[0].y-paws[1].y).abs()<0.01 && (slot.bottom()-paws[0].y-7.45).abs()<0.1);
+            h.cursor=Some(slot.center()+egui::vec2(-15.0,42.0*side));
+            for _ in 0..16 { h.frame_at_refresh(vec![],20.0); assert_eq!(cat_footprint(&h),(slot,paws)); }
+            assert_eq!(h.app.pet_state(),crate::pet::PetState::Curious);
+            assert!(!h.app.open && h.app.pet.expressions.current().is_none(),"先看见探头，再播放长驻足表情");
+            for _ in 0..17 { h.frame_at_refresh(vec![],20.0); }
+            assert!(h.app.pet.expressions.cat_ambient().is_some(),"长驻足应进入猫自己的问候");
+            assert!(h.shapes.iter().any(|s| matches!(&s.shape,egui::Shape::Ellipse(e)
+                if e.fill==crate::pet::cat::GOLD)),"打招呼时仍应看得见金色猫眼");
+            assert_eq!(cat_footprint(&h),(slot,paws));
+            h.cursor=None;
+            for _ in 0..20 { h.frame_at_refresh(vec![],20.0); }
+            assert_eq!(cat_footprint(&h),(slot,paws));
+        }
+    }
+}
+
+#[test]
+fn peeking_cat_tilts_its_drawn_face_both_ways_without_shifting_its_feet() {
+    use crate::model::{IslandShape, Skin};
+    use crate::pet::cat::GOLD;
+    let _guard=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());
+    for skin in [Skin::Classic, Skin::Cream] {
+        for side in [-1.0, 1.0] {
+            let mut h=H::new();
+            h.app.settings.island_shape=IslandShape::Pill;
+            h.app.settings.skin=skin; h.app.settings.pet=true; h.system_idle=Some(0.0);
+            for _ in 0..45 {h.frame(vec![]);}
+            let (slot,paws)=cat_footprint(&h);
+            h.cursor=Some(slot.center()+egui::vec2(side*30.0,43.0));
+            for _ in 0..21 {h.frame_at_refresh(vec![],20.0);}
+            let eyes: Vec<_>=h.shapes.iter().filter_map(|s|match &s.shape {
+                egui::Shape::Ellipse(e) if e.fill==GOLD => Some((e.center,e.radius)), _=>None,
+            }).collect();
+            assert_eq!(eyes.len(),2,"{skin:?}: 驻足时仍能辨认两颗琥珀色猫眼");
+            let [(left,lr),(right,rr)]=eyes[..] else {unreachable!()};
+            assert!(lr.y>1.5 && rr.y>1.5 && right.x>left.x+6.0,"应为圆眼，不是两条窄缝");
+            if crate::bar_layout::animations_enabled() {
+                assert!((right.y-left.y)*side > 1.15, "{skin:?}: 眼位应随整颗脑袋向鼠标歪斜：{eyes:?}");
+            } else {assert!((right.y-left.y).abs()<0.1);}
+            assert_eq!(cat_footprint(&h),(slot,paws));
+            for shape in &h.shapes {
+                if shape.clip_rect==slot {
+                    assert!(slot.expand(0.3).contains_rect(shape.shape.visual_bounding_rect()),
+                        "耳尖、尾尖或鼻子被猫槽裁切：{skin:?} {side} {:?}",shape.shape.visual_bounding_rect());
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn mascot_wardrobe_buttons_switch_the_island_immediately_and_survive_restart() {
+    use qiyu_ui::mascot::Avatar;
+    let _guard=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner()); let mut h=H::new();
+    h.app.settings.island_shape=crate::model::IslandShape::Pill;
+    for _ in 0..90 {h.frame(vec![]);}
+    let (slot,_)=cat_footprint(&h); let width=h.app.current_width();
+    assert_eq!(h.app.settings.mascot_avatar,Avatar::PeekingCat);
+    h.app.settings_open=true;h.app.settings_tab=crate::extras::SETTINGS_TAB_APPEARANCE;h.ctx.set_embed_viewports(false);
+    fn settings(h:&mut H,events:Vec<egui::Event>){
+        h.t+=1.0/60.0;let t=h.t;let capture=std::sync::Arc::new(Mutex::new(None));let result=capture.clone();
+        egui::Context::set_immediate_viewport_renderer(move|ctx,mut viewport|{
+            let id=viewport.ids.this;
+            *result.lock().unwrap()=Some(ctx.run(egui::RawInput{time:Some(t),viewport_id:id,screen_rect:Some(Rect::from_min_size(Pos2::ZERO,egui::vec2(750.0,1050.0))),events:events.clone(),viewports:std::iter::once((id,egui::ViewportInfo{native_pixels_per_point:Some(1.0),..Default::default()})).collect(),..Default::default()},|ctx|(viewport.viewport_ui_cb)(ctx)).shapes);
+        });
+        let _=h.ctx.run(egui::RawInput{time:Some(t),..Default::default()},|ctx|h.app.settings_ui(ctx,false));
+        h.shapes=capture.lock().unwrap().take().unwrap();
+    }
+    for avatar in [Avatar::Lens,Avatar::Courier,Avatar::PeekingCat] {
+        for _ in 0..3 {settings(&mut h,vec![]);}
+        let label=crate::pet::picker::label(avatar);
+        let pos=h.shapes.iter().find_map(|s|match &s.shape{
+            egui::Shape::Text(t) if t.galley.text()==label && s.clip_rect.contains(t.visual_bounding_rect().center())=>Some(t.visual_bounding_rect().center()),_=>None,
+        }).unwrap_or_else(||panic!("设置中应有可点选的 {label}"));
+        for pressed in [true,false] {settings(&mut h,vec![egui::Event::PointerMoved(pos),egui::Event::PointerButton{pos,button:egui::PointerButton::Primary,pressed,modifiers:Default::default()}]);}
+        assert_eq!(h.app.settings.mascot_avatar,avatar,"点选后立即更新");
+        assert_eq!(crate::model::Settings::load().mascot_avatar,avatar,"重新加载设置应记住选择");
+        h.frame(vec![]);
+        let drawn=h.shapes.iter().find_map(|s|match (&s.shape,avatar){
+            (egui::Shape::Ellipse(e),Avatar::PeekingCat) if e.fill==crate::pet::cat::PAW=>Some(s.clip_rect),
+            (egui::Shape::Ellipse(e),Avatar::Lens) if e.fill==egui::Color32::from_rgb(32,67,78)=>Some(s.clip_rect),
+            (egui::Shape::Rect(r),Avatar::Courier) if r.fill==egui::Color32::from_rgb(239,154,83)=>Some(s.clip_rect),_=>None,
+        });
+        assert_eq!(drawn,Some(slot),"岛与设置不能显示两套不同的形象");
+        assert_eq!(h.app.current_width(),width,"换形象不改变排布");
+    }
+    let path=crate::model::config_dir().join("settings.txt");
+    for v in ["pet=0\nminimal=1\n","pet=0\nminimal=1\nmascot_avatar=future-skin\n"] {
+        std::fs::write(&path,v).unwrap();let s=crate::model::Settings::load();
+        assert_eq!(s.mascot_avatar,Avatar::PeekingCat);assert!(!s.pet && s.minimal,"兼容旧配置不能开启已关闭的吉祥物");
+    }
+}
+
+#[test]
+fn mascot_wardrobe_default_ink_is_centered_without_moving_the_island() {
+    use crate::model::IslandShape;
+    let _guard=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());
+    for shape in [IslandShape::Pill,IslandShape::Notch] {
+        for ppp in [1.0,1.2,2.0] {
+            let mut h=H::new();h.app.settings.island_shape=shape;h.app.settings.pet=true;
+            for i in 0..35 {
+                let t=i as f64/30.0;
+                let env=Env{t,clock:"09:41:00".into(),idle_seconds:Some(0.0),..Default::default()};
+                let raw=egui::RawInput{screen_rect:Some(Rect::from_min_size(Pos2::ZERO,egui::vec2(WIN_W,WIN_H))),time:Some(t),viewports:std::iter::once((egui::ViewportId::ROOT,egui::ViewportInfo{native_pixels_per_point:Some(ppp),..Default::default()})).collect(),..Default::default()};
+                h.shapes=h.ctx.run(raw,|ctx|{egui::CentralPanel::default().frame(egui::Frame::new()).show(ctx,|ui|{let r=ui.max_rect();h.app.frame(ui,r,&env);});}).shapes;
+            }
+            let (slot,_)=cat_footprint(&h);
+            let ink=h.shapes.iter().filter(|s|s.clip_rect==slot).map(|s|s.shape.visual_bounding_rect()).filter(|r|r.is_positive()).reduce(Rect::union).unwrap();
+            let clock=h.shapes.iter().find_map(|s|match &s.shape{egui::Shape::Text(t) if t.galley.text()=="09:41"=>Some(t.visual_bounding_rect()),_=>None}).unwrap();
+            assert!((slot.center().y-clock.center().y).abs()<1.00,"数字的可见中线：{shape:?} {ppp} {slot:?}, {clock:?}");
+            assert!((ink.center().y-slot.center().y).abs()<0.75,"静止插画中线：{ink:?} {slot:?}");
+            assert!((ink.union(clock).center().x-WIN_W*0.5).abs()<1.15,"{shape:?} {ppp}: 默认整排的可见左右留白：{ink:?} {clock:?}");
+        }
+    }
+}
+
+#[test]
+fn peeking_cat_uses_the_left_notice_lane_while_the_banner_is_resizing() {
+    let _guard=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner()); let mut h=H::new();
+    h.app.settings.pet=true; h.app.settings.island_shape=crate::model::IslandShape::Pill;
+    for _ in 0..90 {h.frame(vec![]);}
+    h.app.alert("系统音量","音量 60%",5,false);
+    let mut first_width = None;
+    let mut last_width = 0.0;
+    for _ in 0..60 {
+        h.frame(vec![]); let (slot,_) = cat_footprint(&h);
+        // 原生窗口会预留目标宽度和阴影；取本帧真正画出的黑色胶囊，而不是窗口区域。
+        let body = h.shapes.iter().find_map(|s| match &s.shape {
+            egui::Shape::Rect(r) if r.fill == egui::Color32::BLACK && r.rect.width() > 100.0 => Some(r.rect),
+            _ => None,
+        }).expect("应有经典皮肤的胶囊底色");
+        first_width.get_or_insert(body.width());
+        last_width = body.width();
+        assert!(body.contains_rect(slot), "猫不能超出本帧的横幅：{slot:?} {body:?}");
+        assert!((slot.center().x-body.left()-22.0).abs()<0.1, "猫应贴着当帧横幅左侧：{slot:?} {body:?}");
+    }
+    assert!(last_width > first_width.unwrap()+80.0, "必须覆盖横幅变宽的过渡帧");
+}
+
 #[test]
 fn mascot_stays_beside_the_clock_and_all_resident_components(){
     let _g=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());let mut h=H::new();
@@ -4921,7 +5088,8 @@ fn mascot_stays_beside_the_clock_and_all_resident_components(){
     assert!((h.app.current_width()-width-44.0).abs()<0.1,"栖屿应有独立常驻位置");
     assert_eq!(h.quota_centers().len(),5,"五个常驻账号均显示额度环");
     assert!(h.shapes.iter().any(|s|matches!(&s.shape,egui::Shape::Text(t) if t.galley.text()=="09:41")),"栖屿与时钟共存");
-    assert!(h.shapes.iter().filter(|s|matches!(&s.shape,egui::Shape::Path(p) if p.points.len()==13 && (p.stroke.width-3.6).abs()<0.01)).count()>=2,"没有闲置或悬停也应显示眼睛");
+    let (slot,_)=cat_footprint(&h);
+    assert!(h.region.contains_rect(slot),"全量常驻与专注模式仍应给猫保留独立的槽");
 }
 
 #[test]
@@ -4938,7 +5106,9 @@ fn mascot_and_album_share_the_single_line_lyric_island(){
     let text=h.shapes.iter().find_map(|s|match &s.shape {egui::Shape::Text(t) if t.galley.text()=="晚风吹过了山岗"=>Some(t),_=>None}).unwrap();
     assert_eq!(text.galley.rows.len(),1,"保留单行歌词");
     assert!((text.pos.x+text.galley.rect.center().x-WIN_W/2.0-24.0).abs()<1.5,"歌词在封面和栖屿右侧居中");
-    assert!(h.shapes.iter().filter(|s|matches!(&s.shape,egui::Shape::Path(p) if p.points.len()==13 && (2.79..=3.61).contains(&p.stroke.width))).count()>=2);
+    let (slot,_)=cat_footprint(&h);
+    let cover=h.shapes.iter().find_map(|s|match &s.shape{egui::Shape::Rect(r) if r.brush.as_ref().is_some_and(|b|b.fill_texture_id==texture)=>Some(r.rect),_=>None}).unwrap();
+    assert!(cover.right()<slot.left() && slot.right()<text.visual_bounding_rect().left(),"猫应完整位于封面与歌词之间");
 }
 
 #[test]
@@ -4947,20 +5117,20 @@ fn singing_microphone_moves_relative_to_the_face_and_disappears_on_pause(){
     h.media=crate::smtc::NowPlaying{title:"Track".into(),artist:"Artist".into(),playing:true,duration:120.0,..Default::default()};
     for _ in 0..120 {h.frame(vec![]);}
     let head=|shapes:&[egui::epaint::ClippedShape]|shapes.iter().find_map(|s|match &s.shape {
-        egui::Shape::Circle(circle) if (circle.radius-2.6).abs()<0.01=>Some(circle.center),_=>None,
+        egui::Shape::Circle(circle) if (circle.radius-2.6*crate::pet::cat::FACE_SCALE).abs()<0.01=>Some(circle.center),_=>None,
     });
     let mut offsets=Vec::new();
     for _ in 0..120 {
         h.frame(vec![]);
         let head=head(&h.shapes).expect("演唱应显示球头麦克风");
         let eyes:Vec<_>=h.shapes.iter().filter_map(|s|match &s.shape {
-            egui::Shape::Path(p) if p.points.len()==13 && (p.stroke.width-2.8).abs()<0.01=>Some(p.points.iter().map(|p|p.y).sum::<f32>()/13.0),_=>None,
+            egui::Shape::Path(p) if p.points.len()==13 && (p.stroke.width-2.8*crate::pet::cat::FACE_SCALE).abs()<0.01=>Some(p.points.iter().map(|p|p.y).sum::<f32>()/13.0),_=>None,
         }).collect();
         assert_eq!(eyes.len(),2);offsets.push(head.y-(eyes[0]+eyes[1])/2.0);
     }
     if crate::bar_layout::animations_enabled(){
         let range=offsets.iter().copied().fold(f32::NEG_INFINITY,f32::max)-offsets.iter().copied().fold(f32::INFINITY,f32::min);
-        assert!(range>0.4,"麦克风需要有独立动态");
+        assert!(range>0.4*crate::pet::cat::FACE_SCALE,"麦克风需要有独立动态");
     }
     h.media.playing=false;for _ in 0..90 {h.frame(vec![]);}
     assert!(head(&h.shapes).is_none(),"暂停后应收起麦克风");
@@ -4973,7 +5143,7 @@ fn music_mascot_puts_away_the_microphone_during_notices_and_their_fade_out(){
     h.app.settings.pet=true;h.app.settings.island_lyrics=true;
     h.media=crate::smtc::NowPlaying{title:"Track".into(),artist:"Artist".into(),playing:true,position:7.0,duration:120.0,..Default::default()};
     h.app.set_lyrics("Track","Artist",120.0,crate::lyrics::parse_lrc("[00:05]晚风吹过了山岗\n[00:15]下一句"));
-    let microphone=|h:&H|h.shapes.iter().any(|s|matches!(&s.shape,egui::Shape::Circle(c)if(c.radius-2.6).abs()<0.01));
+    let microphone=|h:&H|h.shapes.iter().any(|s|matches!(&s.shape,egui::Shape::Circle(c)if(c.radius-2.6*crate::pet::cat::FACE_SCALE).abs()<0.01));
     for _ in 0..90{h.frame(vec![]);}
     assert_eq!(h.app.pet_state(),PetState::Music);assert!(microphone(&h));
     for (title,body) in [("大写锁定","已开启"),("大写锁定","已关闭"),("键盘输入语言","中文"),("系统音量","音量 60%"),("网络连接","Wi-Fi · 已连接"),("电源已连接","当前电量 80%"),("蓝牙设备","耳机")]{
@@ -5079,6 +5249,27 @@ fn mascot_system_idle_wakes_once_then_follows_pointer(){
     for _ in 0..60 {h.frame(vec![]);}assert_eq!(h.app.pet_state(),PetState::Curious);assert!(!h.app.open);
 }
 #[test]
+fn mascot_notices_the_pointer_from_inside_the_screen_at_either_edge() {
+    use crate::{extras::PetState, model::Dock};
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    for (dock, direction) in [(Dock::Top, 1.0), (Dock::Bottom, -1.0)] {
+        let mut h = H::new();
+        h.app.settings.dock = dock;
+        h.app.settings.pet = true;
+        h.system_idle = Some(0.0);
+        for _ in 0..40 { h.frame_at_refresh(vec![], 20.0); }
+        let island = h.region;
+        h.cursor = Some(island.center() + egui::vec2(0.0, 42.0 * direction));
+        for _ in 0..20 { h.frame_at_refresh(vec![], 20.0); }
+        assert_eq!(h.app.pet_state(), PetState::Curious);
+        assert!(!h.app.open && h.region == island, "注视不应改变岛的形状或打开面板");
+        h.cursor = Some(island.center() + egui::vec2(250.0, 150.0 * direction));
+        h.frame(vec![]);
+        assert_eq!(h.app.pet_state(), PetState::Awake);
+    }
+}
+
+#[test]
 fn mascot_feedback_plays_beside_notice_and_respects_switches(){
     use crate::extras::PetState;
     let _g=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());let mut h=H::new();h.frame(vec![]);
@@ -5101,16 +5292,31 @@ fn mascot_expression_gallery(){
     let dest=std::env::var_os("QIYU_PET_PREVIEW_DIR").map(std::path::PathBuf::from)
         .unwrap_or_else(||std::env::temp_dir().join(format!("qiyu-pet-preview-{}",std::process::id())));
     std::fs::create_dir_all(&dest).unwrap();
+    let motion_dir = std::env::var_os("QIYU_PET_MOTION_PREVIEW").map(std::path::PathBuf::from);
+    if let Some(dir) = &motion_dir { std::fs::create_dir_all(dir).unwrap(); }
     let states=[("awake",PetState::Awake),("curious",PetState::Curious),("waking",PetState::Waking),
         ("happy",PetState::Happy),("satisfied",PetState::Satisfied),("music",PetState::Music),
-        ("worried",PetState::Worried),("focused",PetState::Focused),("dozing",PetState::Dozing),("sleeping",PetState::Sleeping)];
-    for (name,state) in states {
-        let mut h=H::new();h.app.pet.react(state);
+        ("worried",PetState::Worried),("focused",PetState::Focused),("dozing",PetState::Dozing),("sleeping",PetState::Sleeping),
+        ("awake-cream",PetState::Awake)];
+    use qiyu_ui::mascot::Avatar;
+    let motions=motion_dir.iter().flat_map(|_| Avatar::ALL.map(|a|(a.key(),PetState::Awake)));
+    for (name,state) in states.into_iter().chain(motions) {
+        let avatar=Avatar::ALL.into_iter().find(|a|a.key()==name);
+        let attention=avatar.is_some();
+        let mut h=H::new();
+        let frames_dir=avatar.zip(motion_dir.as_ref()).map(|(a,dir)|{
+            h.app.settings.mascot_avatar=a; h.app.settings.island_shape=crate::model::IslandShape::Pill;
+            let dir=if a==Avatar::PeekingCat {dir.clone()} else {dir.join(a.key())};
+            std::fs::create_dir_all(&dir).unwrap();dir
+        });
+        if name == "awake-cream" { h.app.settings.skin = crate::model::Skin::Cream; }
+        if !attention { h.app.pet.react(state); }
         let mut raster=crate::preview_raster::Raster::new(1280,380);
-        let last=if state==PetState::Waking{42}else{79};
+        let last=if attention {152} else if state==PetState::Waking{42}else{79};
         for frame in 0..=last {
-            let t=frame as f64/60.0;
-            let env=Env{t,clock:"09:41:00".into(),today:"2026-10-31".into(),date:"10月31日 周六".into(),..Default::default()};
+            let t=frame as f64 / if attention { 20.0 } else { 60.0 };
+            let cursor=(attention && (56..130).contains(&frame)).then(|| Pos2::new(WIN_W / 2.0 + 12.0, 52.0));
+            let env=Env{t,cursor,clock:"09:41:00".into(),today:"2026-10-31".into(),date:"10月31日 周六".into(),..Default::default()};
             let raw=egui::RawInput{screen_rect:Some(Rect::from_min_size(Pos2::ZERO,Vec2::new(WIN_W,WIN_H))),time:Some(t),
                 viewports:std::iter::once((egui::ViewportId::ROOT,egui::ViewportInfo{native_pixels_per_point:Some(2.0),..Default::default()})).collect(),..Default::default()};
             let output=h.ctx.run(raw,|ctx|{
@@ -5119,12 +5325,24 @@ fn mascot_expression_gallery(){
                 });
             });
             raster.update_textures(&output.textures_delta);
-            if frame==last {
+            if frame==last || attention {
                 raster.buf.fill([0.09,0.11,0.18,1.0]);
                 raster.draw(&h.ctx.tessellate(output.shapes,output.pixels_per_point),output.pixels_per_point);
                 let mut rgba=Vec::new();raster.to_rgba8(&mut rgba);
-                assert!(rgba.chunks_exact(4).any(|p|p[0]>230&&p[1]>230&&p[2]>230),"表情画面不能空白：{name}");
-                image::save_buffer(dest.join(format!("{name}.png")),&rgba,1280,380,image::ColorType::Rgba8).unwrap();
+                let canvas=image::RgbaImage::from_raw(1280,380,rgba).unwrap();
+                if attention {
+                    image::imageops::crop_imm(&canvas,492,0,296,80).to_image()
+                        .save(frames_dir.as_ref().unwrap().join(format!("{frame:03}.png"))).unwrap();
+                } else {
+                    // 只查脸部：原生猫眼和闭眼线各有自己的颜色，表情图集仍按皮肤换色。
+                    let x=((WIN_W*0.5+h.app.resident.position(crate::bar_layout::PET))*output.pixels_per_point) as u32;
+                    let eyes=image::imageops::crop_imm(&canvas,x-22,17,44,27).to_image();
+                    let inks = if h.app.pet.expressions.current().is_some() || state==PetState::Music {
+                        [[255,255,255];2]
+                    } else { [[255,228,163],[39,49,56]] };
+                    assert!(eyes.pixels().any(|p|inks.iter().any(|ink|p.0[..3].iter().zip(ink).all(|(&ch,&target)|ch.abs_diff(target)<18))),"五官不可见：{name}");
+                    canvas.save(dest.join(format!("{name}.png"))).unwrap();
+                }
             }
             raster.free_textures(&output.textures_delta);
         }

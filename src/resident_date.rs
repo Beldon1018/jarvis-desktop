@@ -97,13 +97,7 @@ impl ResidentDay {
             }
         };
         let clock_space = clock.map_or(0.0, |clock| {
-            let width = if let Some((period, digits)) = clock.split_once(' ') {
-                measure(period, size::PILL_CLOCK * 0.72, W::Semibold)
-                    + 4.0
-                    + measure(digits, size::PILL_CLOCK, W::Bold)
-            } else {
-                measure(clock, size::PILL_CLOCK, W::Bold)
-            };
+            let width = paint::measured_clock_width(clock, size::PILL_CLOCK, |text, sz| measure(text, sz, W::Clock));
             width + CLOCK_GAP
         });
         clock_space + date_width
@@ -113,7 +107,7 @@ impl ResidentDay {
     pub(crate) fn draw_group(&self, c: &Card, center_x: f32, clock: Option<&str>) {
         let left = center_x - self.group_width(c.ui.ctx(), clock) / 2.0;
         if let Some(clock) = clock {
-            paint::clock(c, left, 21.0, clock, size::PILL_CLOCK);
+            paint::clock(c, left, paint::clock_baseline(c, 15.0, size::PILL_CLOCK), clock, size::PILL_CLOCK);
         }
         self.draw_after_clock(c, left, clock);
     }

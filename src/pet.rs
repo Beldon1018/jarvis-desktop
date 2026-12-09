@@ -1,4 +1,9 @@
 //! 栖屿的原生状态、矢量表情与表情图集播放。
+pub(crate) mod cat;
+pub(crate) mod companions;
+pub(crate) mod picker;
+use qiyu_ui::mascot::Avatar;
+use qiyu_ui::mascot::{Peek, SLOT_HEIGHT, SLOT_WIDTH};
 use crate::anim::{approach, lerp, smoothstep};
 use crate::paint::{Card, H};
 use crate::theme::{self, W};
@@ -26,7 +31,7 @@ mod tests {
     fn listening_uses_all_twelve_new_expressions_between_singing_poses(){
         let mut pet=Pet::default();let mut seen=std::collections::HashSet::new();
         for frame in 0..15000 {
-            pet.step(PetState::Music,frame as f64/60.0,1.0/60.0,[0.0;2],true);
+            pet.step(PetState::Music,frame as f64/60.0,1.0/60.0,None,true);
             if let Some(expression)=pet.expressions.current(){seen.insert(expression as usize);}
         }
         assert_eq!(seen.len(),12,"连续听歌应能轮换到十二组新表情");
@@ -34,30 +39,30 @@ mod tests {
     #[test]
     fn listening_resumes_the_same_place_after_a_notice_or_pause(){
         let mut pet=Pet::default();
-        for frame in 0..1080 {pet.step(PetState::Music,frame as f64/60.0,1.0/60.0,[0.0;2],true);}
+        for frame in 0..1080 {pet.step(PetState::Music,frame as f64/60.0,1.0/60.0,None,true);}
         let expression=pet.expressions.current().expect("演唱一段后应穿插新表情");
-        pet.step(PetState::Music,30.0,20.0,[0.0;2],false);
+        pet.step(PetState::Music,30.0,20.0,None,false);
         assert_eq!(pet.expressions.current(),Some(expression),"展开面板应暂停轮换");
         for state in [PetState::Awake,PetState::Focused,PetState::Worried] {
-            pet.step(state,31.0,1.0,[0.0;2],true);assert!(pet.expressions.current().is_none());
-            pet.step(PetState::Music,42.0,0.0,[0.0;2],true);
+            pet.step(state,31.0,1.0,None,true);assert!(pet.expressions.current().is_none());
+            pet.step(PetState::Music,42.0,0.0,None,true);
             assert_eq!(pet.expressions.current(),Some(expression),"恢复听歌应从暂停处继续");
         }
-        pet.react(PetState::Satisfied);pet.step(PetState::Satisfied,43.0,0.1,[0.0;2],true);
+        pet.react(PetState::Satisfied);pet.step(PetState::Satisfied,43.0,0.1,None,true);
         assert_eq!(pet.expressions.current(),Some(crate::pet_expressions::Expression::Heart),"喝水反馈应保留优先级");
     }
     #[test]
     fn singing_keeps_each_expression_for_fifteen_seconds_after_the_transition() {
         let mut pet=Pet::default();
-        pet.step(PetState::Music,0.0,0.0,[0.0;2],true);
+        pet.step(PetState::Music,0.0,0.0,None,true);
         let pose=pet.music_pose();
         for frame in 1..960 {
-            pet.step(PetState::Music,frame as f64/60.0,1.0/60.0,[0.0;2],true);
+            pet.step(PetState::Music,frame as f64/60.0,1.0/60.0,None,true);
             assert_eq!(pet.music_pose(),pose,"一秒过渡和十五秒停留期间不能频繁换表情");
         }
-        pet.step(PetState::Music,16.1,0.2,[0.0;2],true);
+        pet.step(PetState::Music,16.1,0.2,None,true);
         assert_eq!(pet.expressions.current(),Some(Expression::Wink),"完整演唱一段后再穿插新表情");
-        pet.step(PetState::Music,19.4,3.3,[0.0;2],true);
+        pet.step(PetState::Music,19.4,3.3,None,true);
         assert_ne!(pet.music_pose(),pose);
     }
     #[test]
@@ -66,7 +71,7 @@ mod tests {
         let mut start=0.0;
         for expression in MUSIC_EXPRESSIONS.into_iter().take(7) {
             pet.music_age=start;
-            for frame in 0..60 {pet.step(PetState::Music,frame as f64/60.0,1.0/60.0,[0.0;2],true);}
+            for frame in 0..60 {pet.step(PetState::Music,frame as f64/60.0,1.0/60.0,None,true);}
             poses.push(pet.music_pose());eyes.push(pet.eyes.map(|eye|(eye.height,eye.curve)));
             start+=MUSIC_PERIOD+expression.duration();
         }
@@ -74,11 +79,11 @@ mod tests {
         assert_ne!(eyes[0],eyes[2]);assert_ne!(eyes[2],eyes[3]);assert_ne!(eyes[3],eyes[4]);
         let age=pet.age;
         let music_age=pet.music_age;
-        pet.step(PetState::Music,100.0,20.0,[0.0;2],false);
+        pet.step(PetState::Music,100.0,20.0,None,false);
         assert_eq!(pet.age,age,"展开面板时不应跳过演唱表情");
         assert_eq!(pet.music_age,music_age);
-        pet.step(PetState::Awake,101.0,0.1,[0.0;2],true);
-        pet.step(PetState::Music,102.0,0.1,[0.0;2],true);
+        pet.step(PetState::Awake,101.0,0.1,None,true);
+        pet.step(PetState::Music,102.0,0.1,None,true);
         assert!((pet.music_age-music_age-0.1).abs()<0.001,"恢复听歌后继续轮换");
     }
     #[test]
@@ -226,13 +231,15 @@ pub(crate) struct Pet {
     music_age:f32,
     eyes: [Eye; 2],
     gaze: [f32; 2],
+    head_turn: f32,
+    peek: Peek,
     y: f32,
 }
 
 impl Default for Pet {
     fn default() -> Self {
         Self { state: PetState::Awake, reaction: None, waking_until: 0.0, last_idle: 0.0,
-            hovered: false, worried: false, expressions:Default::default(), age: 0.0, music_age:0.0, eyes: [Eye::open(4.4); 2], gaze: [0.0; 2], y: 0.0,
+            hovered: false, worried: false, expressions:Default::default(), age: 0.0, music_age:0.0, eyes: [Eye::open(4.4); 2], gaze: [0.0; 2], head_turn: 0.0, peek: Peek::default(), y: 0.0,
             #[cfg(feature="sdk-js")]
             body: None,
             #[cfg(feature="sdk-js")]
@@ -274,7 +281,7 @@ impl Pet {
         music_segment_at(self.music_age).pose
     }
 
-    pub fn step(&mut self, state: PetState, t: f64, dt: f32, gaze: [f32; 2], visible: bool) {
+    pub fn step(&mut self, state: PetState, t: f64, dt: f32, pointer_delta: Option<[f32; 2]>, visible: bool) {
         if self.state==PetState::Music && matches!(state,PetState::Awake|PetState::Curious) {self.expressions.clear();}
         self.expressions.step(state,dt,visible);
         if state != self.state { self.state = state; self.age = 0.0; }
@@ -285,13 +292,25 @@ impl Pet {
         }
         let age = self.age;
         let mut eyes = [Eye::open(4.4); 2];
-        let mut y = (t as f32 * 1.7).sin() * 0.35;
+        let motion = crate::bar_layout::animations_enabled();
+        let curious_x = (state == PetState::Curious).then(|| pointer_delta.map_or(0.0, |d| d[0]));
+        self.peek.step(curious_x, visible, motion, dt);
+        let everyday = matches!(state, PetState::Awake | PetState::Curious);
+        let clock = if everyday { f64::from(age) } else { t };
+        let glance = if motion && state == PetState::Awake {
+            qiyu_ui::mascot::idle_glance(age)
+        } else { 0.0 };
+        let gaze = if motion { qiyu_ui::mascot::gaze_target(pointer_delta, glance) } else { [0.0; 2] };
         let mut look = gaze;
+        let mut y = if motion { (clock as f32 * 1.7).sin() * 0.45 } else { 0.0 };
         match state {
-            PetState::Awake => {},
-            PetState::Curious => {
-                eyes[0].height = 5.6; eyes[1].height = 6.3;
-                eyes[0].y = 0.6; eyes[1].y = -0.6;
+            PetState::Awake | PetState::Curious => {
+                let turn = look[0] / 3.0;
+                let height = if state == PetState::Curious { 5.6 } else { 4.4 };
+                for (eye, side) in eyes.iter_mut().zip([-1.0, 1.0]) {
+                    eye.height = height + 0.75 * side * turn;
+                    eye.y = -0.85 * side * turn;
+                }
             },
             PetState::Waking => {
                 eyes[0].height = lerp(0.0, 4.4, smoothstep(0.1, 0.65, age));
@@ -327,10 +346,17 @@ impl Pet {
             PetState::Dozing => { eyes = [Eye::open(0.6); 2]; y = 1.0; look = [0.0; 2]; },
             PetState::Sleeping => { eyes = [Eye::arc(2.4, 1.0); 2]; y = 0.8 + (t as f32 * 1.2).sin() * 0.4; look = [0.0; 2]; },
         }
-        if self.expressions.current().is_some() {eyes=[Eye::open(4.4);2];look=[0.0;2];y=0.0;}
-        if self.expressions.current().is_none() && matches!(state, PetState::Awake | PetState::Curious | PetState::Focused | PetState::Worried) {
-            let start = 2.0 + crate::anim::hash01((t / 5.6).floor() as u64) * 2.7;
-            let blink = ((t % 5.6) as f32 - start) / 0.18;
+        if let Some((expression, time)) = self.expressions.cat_ambient() {
+            if motion { cat::ambient_eyes(expression, time, &mut eyes, &mut look); }
+        } else if self.expressions.current().is_some() {
+            eyes = [Eye::open(4.4); 2];
+            // 图集自带五官；探头方向仍由光标决定。
+            if state != PetState::Curious { look = [0.0; 2]; }
+            y = 0.0;
+        }
+        if motion && self.expressions.current().is_none() && matches!(state, PetState::Awake | PetState::Curious | PetState::Focused | PetState::Worried) {
+            let start = 2.0 + crate::anim::hash01((clock / 5.6).floor() as u64) * 2.7;
+            let blink = ((clock % 5.6) as f32 - start) / 0.18;
             if (0.0..1.0).contains(&blink) {
                 for eye in &mut eyes { eye.height *= 1.0 - (blink * std::f32::consts::PI).sin(); }
             }
@@ -338,6 +364,7 @@ impl Pet {
         let eye_dt=if state==PetState::Music {dt*0.2}else{dt};
         for (eye, goal) in self.eyes.iter_mut().zip(eyes) { eye.follow(goal, eye_dt); }
         for (axis, goal) in self.gaze.iter_mut().zip(look) { *axis = approach(*axis, goal, 10.0, dt); }
+        self.head_turn = approach(self.head_turn, self.gaze[0] / 3.0, 5.5, dt);
         self.y = approach(self.y, y, 14.0, dt);
     }
 
@@ -363,7 +390,7 @@ impl Pet {
         self.draw_face(c,cx,palette,ink);
     }
 
-    pub fn draw(&mut self, c: &Card, cx: f32, t: f64, palette:Option<crate::skin_paint::Palette>) {
+    pub fn draw(&mut self, c: &Card, cx: f32, t: f64, palette:Option<crate::skin_paint::Palette>, avatar: Avatar) {
         #[cfg(feature="sdk-js")]
         if let Some(body) = &self.body {
             let age = if crate::bar_layout::animations_enabled() { self.age } else { 0.0 };
@@ -371,12 +398,25 @@ impl Pet {
                 return;
             }
         }
-        if self.draw_face(c,cx,palette,theme::WHITE) {return;}
+        self.draw_builtin(c,cx,t,palette,avatar);
+    }
+
+    fn draw_builtin(&mut self,c:&Card,cx:f32,t:f64,palette:Option<crate::skin_paint::Palette>,avatar:Avatar) {
+        let [dx,dy] = avatar.art_offset();
+        // 先定裁剪和占位，再校准插画注册点；切换形象不能移动布局、鼠标命中或时钟。
+        let slot = c.clipped(cx - SLOT_WIDTH * 0.5, 0.0, SLOT_WIDTH, SLOT_HEIGHT).shifted(dx,dy);
+        if avatar != Avatar::PeekingCat { companions::draw(avatar,&slot,cx,self,palette); return; }
+        let feline_eyes = self.expressions.cat_ambient().is_some() || (self.expressions.current().is_none()
+            && !matches!(self.state, PetState::Music | PetState::Happy | PetState::Satisfied));
+        let face = cat::portrait(&slot, cx, self, feline_eyes, palette);
+        if !feline_eyes && self.draw_face(&face, 0.0, palette, theme::WHITE) { return; }
+        // 表情和道具跟随同一张脸，脚底不跟着麦克风、眨眼或通知漂移。
+        let (c, cx) = (&face, 0.0);
         match self.state {
             PetState::Dozing | PetState::Sleeping => {
                 let bob = ((t as f32 * 1.4).sin() + 1.0) * 0.7;
-                c.text(cx+14.0, 13.0-bob, "z", 7.0, W::Bold, Color32::from_rgb(170,160,255), H::Left);
-                if self.state == PetState::Sleeping { c.text(cx+19.0, 9.0-bob, "z", 5.5, W::Bold, Color32::from_rgb(170,160,255), H::Left); }
+                c.text(cx+11.2, 10.5-bob, "z", 7.0, W::Bold, Color32::from_rgb(170,160,255), H::Left);
+                if self.state == PetState::Sleeping { c.text(cx+15.4, 6.5-bob, "z", 5.5, W::Bold, Color32::from_rgb(170,160,255), H::Left); }
             },
             PetState::Happy => {
                 let k = smoothstep(0.0, 0.2, self.age) * (1.0-smoothstep(1.5, 2.5, self.age));
