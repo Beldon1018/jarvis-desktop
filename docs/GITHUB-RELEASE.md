@@ -7,23 +7,23 @@
 1. 用版本脚本同时更新 `Cargo.toml` 和 Windows 资源版本：
 
 ```bash
-python3 scripts/bump-version.py 0.1.1
+python3 scripts/bump-version.py 0.1.2
 ```
 
 2. 提交并推送代码
 3. 创建与版本一致的标签并推送：
 
 ```bash
-git tag v0.1.1
+git tag v0.1.2
 git push origin main
-git push origin v0.1.1
+git push origin v0.1.2
 ```
 
 标签必须以 `v` 开头，并且和 `Cargo.toml` 的版本完全一致。工作流会构建：
 
 - `Jarvis.dmg`
-- `Jarvis-Setup-v0.1.1-x64.exe`
-- `Jarvis-v0.1.1-windows-x64.zip`
+- `Jarvis-Setup-v0.1.2-x64.exe`
+- `Jarvis-v0.1.2-windows-x64.zip`
 - macOS、Windows 和合并后的 SHA-256 文件
 
 ## 手动触发
@@ -34,7 +34,7 @@ git push origin v0.1.1
 
 输入：
 
-- `tag`：已有版本标签，或从当前提交创建的新标签，例如 `v0.1.1`
+- `tag`：已有版本标签，或从当前提交创建的新标签，例如 `v0.1.2`
 - `draft`：是否创建草稿 Release
 
 工作流会先校验标签和 `Cargo.toml` 版本是否一致，然后并行构建两个平台。

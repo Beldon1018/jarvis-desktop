@@ -1473,7 +1473,7 @@ version = "0.1.0"
 
 [[package]]
 name = "jarvis-desktop"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "ab_glyph",
  "base64 0.22.1",

@@ -1,6 +1,6 @@
 [package]
 name = "jarvis-desktop"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 license = "MIT"
 description = "贾维斯：面向 Windows / macOS 的开源桌面灵动岛与信息中枢"
