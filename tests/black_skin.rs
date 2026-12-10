@@ -1,10 +1,10 @@
-use jarvis::model::Settings;
+use qiyu::model::Settings;
 
 #[test]
 fn legacy_material_settings_are_retired() {
-    let path = std::env::temp_dir().join(format!("jarvis-black-skin-{}", std::process::id()));
+    let path = std::env::temp_dir().join(format!("qiyu-black-skin-{}", std::process::id()));
     std::fs::create_dir_all(&path).unwrap();
-    std::env::set_var("JARVIS_DATA_DIR", &path);
+    std::env::set_var("QIYU_DATA_DIR", &path);
     for skin in ["glass", "clear", "black"] {
         std::fs::write(path.join("settings.txt"), format!("material={skin}\npet=0\n")).unwrap();
         let settings = Settings::load();

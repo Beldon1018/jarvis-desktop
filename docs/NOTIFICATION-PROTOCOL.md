@@ -1,4 +1,4 @@
-# 贾维斯消息提醒统一协议
+# 栖屿消息提醒统一协议
 
 ## 目标
 
@@ -23,7 +23,7 @@ macOS 通知中心对象 ─┼→ NotificationEvent → NotificationHub → Ale
 
 ## 事件字段
 
-定义在 `crates/jarvis-platform/src/notification.rs`：
+定义在 `crates/qiyu-platform/src/notification.rs`：
 
 ```json
 {

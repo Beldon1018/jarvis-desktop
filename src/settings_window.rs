@@ -106,7 +106,7 @@ fn area_from_rect(rect:[i32;4],scale:f32)->Area{
 
 #[cfg(target_os = "macos")]
 fn work_areas()->Vec<Area>{
-    let mut areas:Vec<_>=jarvis_macos::display::connected().into_iter().map(|display|{
+    let mut areas:Vec<_>=qiyu_macos::display::connected().into_iter().map(|display|{
         let r=display.work_area;
         area_from_rect([r.left,r.top,r.right,r.bottom],1.0)
     }).collect();
@@ -159,7 +159,7 @@ mod tests {
     }
     #[test]
     fn settings_window_records_normal_geometry_and_writes_only_at_close(){
-        let path=std::env::temp_dir().join(format!("jarvis-settings-window-{}.json",std::process::id()));
+        let path=std::env::temp_dir().join(format!("qiyu-settings-window-{}.json",std::process::id()));
         let mut state=State{path:Some(path.clone()),..Default::default()};assert!(state.open());assert!(!state.open());
         let ctx=egui::Context::default();let id=egui::ViewportId::from_hash_of("settings-memory-test");
         let observe=|state:&mut State,minimized,maximized|{
@@ -179,7 +179,7 @@ mod tests {
     }
     #[test]
     fn invalid_window_records_fall_back_without_rewriting_them(){
-        let path=std::env::temp_dir().join(format!("jarvis-invalid-window-{}.json",std::process::id()));
+        let path=std::env::temp_dir().join(format!("qiyu-invalid-window-{}.json",std::process::id()));
         for bytes in [b"invalid".to_vec(),b"{\"position\":[0,0],\"size\":[-1,560]}".to_vec(),vec![b' ';4097]]{
             std::fs::write(&path,&bytes).unwrap();let state=State::load_at(path.clone());assert!(state.saved.is_none());drop(state);
             assert_eq!(std::fs::read(&path).unwrap(),bytes);

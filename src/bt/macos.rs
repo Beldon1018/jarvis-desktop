@@ -1,7 +1,7 @@
-//! macOS 蓝牙快照：由 `jarvis-macos` 读取系统数据，根模块只做兼容类型转换。
+//! macOS 蓝牙快照：由 `qiyu-macos` 读取系统数据，根模块只做兼容类型转换。
 
 use super::{AirPodsBattery,BatteryReading,BatterySource,Device,DeviceKind};
-use jarvis_platform::wireless::{BatteryPart, WirelessKind, WirelessSnapshot};
+use qiyu_platform::wireless::{BatteryPart, WirelessKind, WirelessSnapshot};
 use std::time::Instant;
 
 fn device_kind(kind: WirelessKind, name: &str) -> DeviceKind {
@@ -86,7 +86,7 @@ fn convert(snapshot: WirelessSnapshot, now: Instant) -> Device {
 
 pub(super) fn snapshot() -> Vec<Device> {
     let now = Instant::now();
-    jarvis_macos::wireless::snapshot()
+    qiyu_macos::wireless::snapshot()
         .into_iter()
         .map(|device| convert(device, now))
         .collect()
@@ -95,7 +95,7 @@ pub(super) fn snapshot() -> Vec<Device> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use jarvis_platform::wireless::BatteryPart;
+    use qiyu_platform::wireless::BatteryPart;
 
     #[test]
     fn platform_snapshot_maps_all_airpods_parts() {

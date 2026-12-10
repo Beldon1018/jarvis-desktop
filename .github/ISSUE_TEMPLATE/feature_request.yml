@@ -1,5 +1,5 @@
 name: 功能建议
-description: 提出贾维斯的新功能或改进
+description: 提出栖屿的新功能或改进
 title: "[建议] "
 body:
   - type: textarea
@@ -13,7 +13,7 @@ body:
     id: expectation
     attributes:
       label: 希望的效果
-      description: 希望贾维斯怎么做？有参考图更好。
+      description: 希望栖屿怎么做？有参考图更好。
     validations:
       required: true
   - type: textarea

@@ -1,4 +1,4 @@
-//! 设置、通知队列与贾维斯表情。
+//! 设置、通知队列与栖屿表情。
 use crate::settings_theme::color as settings_color;
 use crate::app::{App, Cmd, Env, NotificationSound, Phase, HUD_TRACK_W, HUD_TRACK_X, HUD_W};
 use crate::paint::{Card, H};
@@ -129,7 +129,7 @@ fn bluetooth_hud_status(status:&str)->&str {
 fn reminder_module(title:&str)->Option<usize> {
     use crate::app::*;
     match title {
-        "贾维斯已暂停音乐功能"=>Some(MUSIC_PAGE),
+        "栖屿已暂停音乐功能"=>Some(MUSIC_PAGE),
         "专注计时"=>Some(FOCUS_PAGE),
         "喝水时间到了"|SIT_TITLE|"今日饮水目标达成"=>Some(WATER_PAGE),
         "待办到时间了"=>Some(TODO_PAGE),
@@ -288,7 +288,7 @@ impl App {
             "已切换电池供电"=>crate::tr!("已切换电池供电", "On Battery"),
             "蓝牙设备"=>crate::tr!("蓝牙设备", "Bluetooth Device"),
             "电量偏低"=>crate::tr!("电量偏低", "Low Battery"),
-            "贾维斯已暂停音乐功能"=>crate::tr!("贾维斯已暂停音乐功能", "Jarvis Paused Music Controls"),
+            "栖屿已暂停音乐功能"=>crate::tr!("栖屿已暂停音乐功能", "Qiyu Paused Music Controls"),
             "专注计时"=>crate::tr!("专注计时", "Focus Timer"),
             "喝水时间到了"=>crate::tr!("喝水时间到了", "Time to Hydrate"),
             crate::app::SIT_TITLE=>crate::tr!("该起来活动了", "Time to Stand Up"),
@@ -652,7 +652,7 @@ impl App {
     pub fn messenger_status(&self,client:crate::app::Messenger)->&str{self.messenger_statuses.get(&client).map(String::as_str).unwrap_or("")}
     /// 平台无关消息提醒入口。Windows 通知中心、macOS Accessibility 探测和后续
     /// 聊天桥接器都走这里，避免每个平台复制一份过滤与正文保护逻辑。
-    pub fn receive_platform_notification(&mut self,event:jarvis_platform::notification::NotificationEvent){
+    pub fn receive_platform_notification(&mut self,event:qiyu_platform::notification::NotificationEvent){
         let app_id=event.app_id.clone();
         let client=crate::app::Messenger::from_notification_id(&app_id);
         // macOS 通知中心暂时没有可定位到微信账号的点击目标；消息仍按微信
@@ -726,7 +726,7 @@ impl App {
         if crate::messenger::suppresses_toast(&app,&id,crate::messenger::toast_suppression(&self.settings)){return;}
         let client=crate::app::Messenger::from_notification_id(&id).filter(|client|client.adapter().capture==crate::messenger::Capture::SystemToast);
         let id=client.map(|client|client.adapter().notification_id.to_string()).unwrap_or(id);
-        // 贾维斯自己发出的系统提醒会被通知中心回传；已在历史里的同一内容不再入队，避免重复显示。
+        // 栖屿自己发出的系统提醒会被通知中心回传；已在历史里的同一内容不再入队，避免重复显示。
         if crate::messenger::Messenger::from_notification_id(&id).is_none() &&
             self.history.iter().any(|a|format!("{} · {}",a.title,a.body)==body
                 || crate::locale::is_english() && format!("{} · {}",a.display_title(),a.display_body())==body){return;}
@@ -1417,7 +1417,7 @@ impl App {
                 let mut choices=vec![(crate::tr!("吉祥物", "Mascot"),self.settings.pet,0u8),(crate::tr!("极简刘海", "Minimal Mode"),self.settings.minimal,1),(crate::tr!("系统提示", "System Alerts"),self.settings.system_hud,2)];
                 if caps.fullscreen_detection{choices.push((crate::tr!("全屏隐藏", "Hide in Full Screen"),self.settings.hide_fullscreen,3));}
                 for (i,(name,on,action)) in choices.iter().enumerate(){let x=42.0+(i%2) as f32*169.0;let y=57.0+(i/2) as f32*27.0;let text=format!("{}  {}",name,if *on{crate::tr!("开", "On")}else{crate::tr!("关", "Off")});if setting_button(c,x,y,158.0,&text,*on,&format!("general-{i}")){match action{0=>self.set_pet(!self.settings.pet),1=>self.set_minimal(!self.settings.minimal),2=>self.settings.system_hud=!self.settings.system_hud,_=>self.settings.hide_fullscreen=!self.settings.hide_fullscreen}}}
-                c.text(42.0,116.0,crate::tr!("贾维斯收起时常驻；极简模式保留细线", "Minimal mode shows a thin line when collapsed."),10.5,W::Regular,theme::GRAY,H::Left);
+                c.text(42.0,116.0,crate::tr!("栖屿收起时常驻；极简模式保留细线", "Minimal mode shows a thin line when collapsed."),10.5,W::Regular,theme::GRAY,H::Left);
             }
             1 if self.health_time=>self.health_time_page(c),
             1=>{
@@ -1763,7 +1763,7 @@ fn support_author(ui:&mut egui::Ui, supporters: &mut crate::supporters::State){
         let image = match snapshot {
             Some(data) => egui::Image::from_bytes(format!("bytes://supporters/wall-{}.webp", data.version), data.wall.clone()),
             None => egui::Image::new(egui::include_image!("../assets/support/wall.webp")),
-        }.fit_to_original_size(1.0).max_width(ui.available_width()).alt_text(crate::tr!("贾维斯感谢墙", "Jarvis supporters"));
+        }.fit_to_original_size(1.0).max_width(ui.available_width()).alt_text(crate::tr!("栖屿感谢墙", "Qiyu supporters"));
         add_support_image(ui, image, SUPPORT_WALL_URI);
         return;
     }
@@ -1781,10 +1781,10 @@ fn support_author(ui:&mut egui::Ui, supporters: &mut crate::supporters::State){
             ui.horizontal(|ui|{
                 ui.allocate_ui_with_layout(egui::vec2(text_width,64.0),egui::Layout::top_down(egui::Align::Min).with_main_align(egui::Align::Center),|ui|{
                     ui.set_max_width(text_width);
-                    ui.label(egui::RichText::new(crate::tr!("支持贾维斯开发", "Support Jarvis Development")).size(19.0).strong());
-                    ui.add(egui::Label::new(crate::tr!("贾维斯陪你认真生活，你的支持会用于后续开发与维护。", "Your support helps keep Jarvis improving.")).wrap());
+                    ui.label(egui::RichText::new(crate::tr!("支持栖屿开发", "Support Qiyu Development")).size(19.0).strong());
+                    ui.add(egui::Label::new(crate::tr!("栖屿陪你认真生活，你的支持会用于后续开发与维护。", "Your support helps keep Qiyu improving.")).wrap());
                 });
-                ui.add(egui::Image::new(egui::include_image!("../assets/support/jarvis-coffee.svg")).fit_to_exact_size(egui::vec2(image_width,62.5)));
+                ui.add(egui::Image::new(egui::include_image!("../assets/support/qiyu-coffee.svg")).fit_to_exact_size(egui::vec2(image_width,62.5)));
             });
         });
     } else {
@@ -1825,13 +1825,13 @@ fn support_author(ui:&mut egui::Ui, supporters: &mut crate::supporters::State){
         ui.add_space(4.0);
         ui.separator();
         let count = snapshot.map_or(BUNDLED_SUPPORTERS, |data| data.count);
-        ui.label(crate::tr!("已有 {count} 位朋友请贾维斯喝过咖啡", "{count} people have supported Jarvis";));
+        ui.label(crate::tr!("已有 {count} 位朋友请栖屿喝过咖啡", "{count} people have supported Qiyu";));
         let view_wall = ui.horizontal_wrapped(|ui| {
             ui.label(egui::RichText::new(crate::tr!("最近支持", "Recent Supporters")).size(11.0).weak());
             let image = match snapshot {
                 Some(data) => egui::Image::from_bytes(format!("bytes://supporters/recent-{}.webp", data.version), data.recent.clone()),
                 None => egui::Image::new(egui::include_image!("../assets/support/recent.webp")),
-            }.max_size(egui::vec2(190.0, 29.0)).alt_text(crate::tr!("最近支持的朋友", "Recent Jarvis supporters"));
+            }.max_size(egui::vec2(190.0, 29.0)).alt_text(crate::tr!("最近支持的朋友", "Recent Qiyu supporters"));
             add_support_image(ui, image, SUPPORT_RECENT_URI);
             ui.link(crate::tr!("查看感谢墙 →", "View supporters →")).clicked()
         }).inner;
@@ -2059,7 +2059,7 @@ pub(crate) const SETTINGS_TAB_PLUGIN_DETAIL: usize = 18;
 /// 第四列是这一项之前的分组标题。
 fn settings_groups()->[(&'static str,usize,usize,&'static str);14 + cfg!(feature="sdk-js") as usize] {
     [
-        (crate::tr!("通用", "General"),0,0,crate::tr!("贾维斯", "Jarvis")),
+        (crate::tr!("通用", "General"),0,0,crate::tr!("栖屿", "Qiyu")),
         (crate::tr!("外观", "Appearance"),SETTINGS_TAB_APPEARANCE,SETTINGS_TAB_APPEARANCE,""),
         (crate::tr!("位置", "Position"),SETTINGS_TAB_POSITION,SETTINGS_TAB_POSITION,""),
         (crate::tr!("页面管理", "Pages"),SETTINGS_TAB_PAGES,SETTINGS_TAB_PAGES,""),
@@ -2138,10 +2138,10 @@ fn settings_plugin_icon(
         return;
     }
     let bg = match id {
-        "jarvis.notes" => Color32::from_rgb(181, 119, 37),
-        "jarvis.gold" => Color32::from_rgb(162, 114, 24),
-        "jarvis.live-pay" => Color32::from_rgb(34, 142, 101),
-        "jarvis.world-clock" => Color32::from_rgb(57, 126, 175),
+        "qiyu.notes" => Color32::from_rgb(181, 119, 37),
+        "qiyu.gold" => Color32::from_rgb(162, 114, 24),
+        "qiyu.live-pay" => Color32::from_rgb(34, 142, 101),
+        "qiyu.world-clock" => Color32::from_rgb(57, 126, 175),
         _ => Color32::from_rgb(102, 86, 171),
     };
     painter.rect_filled(rect, 6.0, bg);
@@ -2152,22 +2152,22 @@ fn settings_plugin_icon(
         painter.rect_stroke(egui::Rect::from_min_max(a, b), 2.0, stroke, egui::StrokeKind::Inside);
     };
     match id {
-        "jarvis.notes" => {
+        "qiyu.notes" => {
             box_outline(at(6.0, 5.0), at(17.0, 18.0));
             line(at(9.0, 9.0), at(14.0, 9.0));
             line(at(9.0, 12.0), at(14.0, 12.0));
             line(at(9.0, 15.0), at(12.0, 15.0));
         }
-        "jarvis.gold" => {
+        "qiyu.gold" => {
             painter.add(egui::Shape::closed_line(vec![at(4.5, 15.5), at(7.5, 8.0),
                 at(15.5, 8.0), at(18.5, 15.5)], stroke));
             line(at(9.0, 10.5), at(14.0, 10.5));
         }
-        "jarvis.live-pay" => {
+        "qiyu.live-pay" => {
             box_outline(at(4.5, 6.0), at(18.5, 17.0));
             painter.circle_stroke(rect.center(), 2.6, stroke);
         }
-        "jarvis.world-clock" => {
+        "qiyu.world-clock" => {
             let center = rect.center();
             painter.circle_stroke(center, 6.5, stroke);
             line(at(11.5, 7.5), center);
@@ -2302,10 +2302,10 @@ impl App {
         self.updates.poll(ctx);
         self.updates.dialog_ui(ctx);
         if !self.settings_open{return;}
-        let id=egui::ViewportId::from_hash_of("jarvis-settings");
+        let id=egui::ViewportId::from_hash_of("qiyu-settings");
         let focus_requested=std::mem::take(&mut self.settings_focus_requested);
         let opening=self.window_layout().open();
-        ctx.show_viewport_immediate(id,egui::ViewportBuilder::default().with_title(crate::tr!("贾维斯设置", "Jarvis Settings")).with_icon(theme::app_icon()).with_inner_size([690.0,560.0]).with_min_inner_size([600.0,450.0]).with_visible(false).with_active(false).with_window_level(egui::WindowLevel::Normal),|ctx,_|{
+        ctx.show_viewport_immediate(id,egui::ViewportBuilder::default().with_title(crate::tr!("栖屿设置", "Qiyu Settings")).with_icon(theme::app_icon()).with_inner_size([690.0,560.0]).with_min_inner_size([600.0,450.0]).with_visible(false).with_active(false).with_window_level(egui::WindowLevel::Normal),|ctx,_|{
             let restored=opening && self.window_layout().restore(ctx);
             if !restored{self.window_layout().observe(ctx);}
             let dark=self.settings.settings_theme.dark(crate::settings_theme::system_dark(ctx));
@@ -2736,7 +2736,7 @@ impl App {
                                 }
                                 if caps.fullscreen_detection {
                                     if caps.autostart {ui.separator();}
-                                    setting_row(ui,crate::tr!("全屏时隐藏", "Hide in Full Screen"),crate::tr!("全屏隐藏贾维斯，健康提醒静默保留", "Hide Jarvis during full-screen activity. Health alerts stay quiet."),&mut self.settings.hide_fullscreen);
+                                    setting_row(ui,crate::tr!("全屏时隐藏", "Hide in Full Screen"),crate::tr!("全屏隐藏栖屿，健康提醒静默保留", "Hide Qiyu during full-screen activity. Health alerts stay quiet."),&mut self.settings.hide_fullscreen);
                                 }
                                 if caps.capture_exclusion {
                                     ui.separator();
@@ -2750,10 +2750,10 @@ impl App {
                                     let material_forced = false;
                                     let mut enabled = self.settings.exclude_from_capture || material_forced;
                                     ui.add_enabled_ui(supported && !material_forced, |ui| {
-                                        setting_row(ui, crate::tr!("在截图和录屏中隐藏贾维斯", "Hide Jarvis from Screen Capture"), crate::tr!("桌面上照常显示，支持的截图和录屏工具会略过贾维斯。", "Keep Jarvis on your desktop while hiding it from supported capture tools."), &mut enabled);
+                                        setting_row(ui, crate::tr!("在截图和录屏中隐藏栖屿", "Hide Qiyu from Screen Capture"), crate::tr!("桌面上照常显示，支持的截图和录屏工具会略过栖屿。", "Keep Qiyu on your desktop while hiding it from supported capture tools."), &mut enabled);
                                     });
                                     if material_forced {
-                                        settings_hint(ui,crate::tr!("材质生效时需隐藏贾维斯自身，才能读取它背后的画面。停用材质后恢复原设置。", "The material needs a capture of the desktop behind Jarvis. Turning it off restores your original setting."));
+                                        settings_hint(ui,crate::tr!("材质生效时需隐藏栖屿自身，才能读取它背后的画面。停用材质后恢复原设置。", "The material needs a capture of the desktop behind Qiyu. Turning it off restores your original setting."));
                                     } else if enabled != self.settings.exclude_from_capture {
                                         self.capture_exclusion_request = Some(enabled);
                                         self.capture_exclusion_error = None;
@@ -2773,7 +2773,7 @@ impl App {
                             settings_card(ui,|ui|{
                                 settings_advanced(ui,"settings-general-advanced",|ui|{
                                     let before=self.settings.render_compat;
-                                    setting_row(ui,crate::tr!("兼容渲染（Direct3D 12）", "Compatibility Rendering (Direct3D 12)"),crate::tr!("出现黑框、闪烁或打开设置后崩溃时开启；切换后重启贾维斯生效", "Enable if you see black borders, flicker, or crashes when opening settings. Restart Jarvis to apply."),&mut self.settings.render_compat);
+                                    setting_row(ui,crate::tr!("兼容渲染（Direct3D 12）", "Compatibility Rendering (Direct3D 12)"),crate::tr!("出现黑框、闪烁或打开设置后崩溃时开启；切换后重启栖屿生效", "Enable if you see black borders, flicker, or crashes when opening settings. Restart Qiyu to apply."),&mut self.settings.render_compat);
                                     // 手动关闭后不再显示自动切换的原因；再次开启视为手动开启。
                                     if before!=self.settings.render_compat {self.settings.render_compat_reason.clear();crate::renderer::clear_vulkan_preference();}
                                     if !self.settings.render_compat_reason.is_empty() {settings_hint(ui,&self.settings.render_compat_reason);}
@@ -2781,7 +2781,7 @@ impl App {
                                 // 待重启的提示不折叠，收起「高级」也能看到。
                                 if self.settings.render_compat!=self.render_compat_running {
                                     ui.horizontal(|ui|{
-                                        ui.label(egui::RichText::new(crate::tr!("兼容渲染重启贾维斯后生效", "Restart Jarvis to apply compatibility rendering.")).size(12.0).color(Color32::from_rgb(230,150,40)));
+                                        ui.label(egui::RichText::new(crate::tr!("兼容渲染重启栖屿后生效", "Restart Qiyu to apply compatibility rendering.")).size(12.0).color(Color32::from_rgb(230,150,40)));
                                         if ui.button(crate::tr!("立即重启", "Restart Now")).clicked(){self.pending.push(Cmd::RestartApp);}
                                     });
                                 }
@@ -2840,8 +2840,17 @@ impl App {
                             if minimal!=self.settings.minimal {self.set_minimal(minimal);}
                             ui.separator();
                             let mut pet=self.settings.pet;
-                            setting_row(ui,crate::tr!("贾维斯吉祥物", "Jarvis Mascot"),crate::tr!("收起时常驻，播放音乐时一起唱歌", "Show the mascot when collapsed and animate it during music playback"),&mut pet);
+                            setting_row(ui,crate::tr!("常驻吉祥物", "Resident mascot"),crate::tr!("在顶部或底部的收起岛上显示。更换形象不会移动其他组件。", "Show a companion on the collapsed top or bottom island without moving other items."),&mut pet);
                             if pet!=self.settings.pet {self.set_pet(pet);}
+                            #[cfg(feature="sdk-js")]
+                            let external_body=self.plugins.appearance_id(crate::sdk_spike::local::appearance_assets::Kind::PetBody).is_some();
+                            #[cfg(not(feature="sdk-js"))]
+                            let external_body=false;
+                            if !external_body {
+                                if crate::pet::picker::show(ui,&mut self.settings.mascot_avatar) {ctx.request_repaint_of(egui::ViewportId::ROOT);}
+                            } else {
+                                settings_hint(ui,crate::tr!("当前使用扩展形象，取消后可选择内置形象。", "Clear the custom body to choose a built-in mascot."));
+                            }
                             #[cfg(feature="sdk-js")]
                             {
                                 use crate::sdk_spike::local::appearance_assets::Kind;
@@ -2899,7 +2908,7 @@ impl App {
                             setting_row(ui,crate::tr!("顶栏适配", "Top Bar"),crate::tr!("顶部有系统菜单栏或任务栏时使用", "Use when a system menu bar or taskbar is docked at the top"),&mut self.settings.avoid_top_bar);
                             if self.settings.avoid_top_bar {
                                 settings_control_row_right(ui,crate::tr!("显示方式", "Placement"),|ui|{
-                                    settings_segmented(ui,&mut self.settings.top_bar_on_top,&[(false,crate::tr!("避开顶栏", "Below Top Bar")),(true,crate::tr!("贾维斯置顶", "Above Top Bar"))],90.0);
+                                    settings_segmented(ui,&mut self.settings.top_bar_on_top,&[(false,crate::tr!("避开顶栏", "Below Top Bar")),(true,crate::tr!("栖屿置顶", "Above Top Bar"))],90.0);
                                 });
                                 if self.settings.top_bar_on_top {
                                     settings_hint(ui,crate::tr!("岛体显示在顶栏上方。", "The island appears above the top bar."));
@@ -2907,7 +2916,7 @@ impl App {
                                     let reserved=crate::display_layout::selected(&self.displays,&self.settings.display_id).map_or(0,|d|{
                                         let b=crate::display_layout::placement_bounds(d,true);(b.top-d.bounds.top).max(0)
                                     });
-                                    settings_hint(ui,&if reserved>0 {crate::tr!("已检测到顶栏，岛体下移 {reserved} 像素。", "Top bar detected. The island moved down {reserved} pixels.";)}else{crate::tr!("未检测到顶栏；可尝试“贾维斯置顶”，避免系统顶栏未上报占用。", "No top bar detected. Choose Above Top Bar if the system did not report its reserved area.").to_string()});
+                                    settings_hint(ui,&if reserved>0 {crate::tr!("已检测到顶栏，岛体下移 {reserved} 像素。", "Top bar detected. The island moved down {reserved} pixels.";)}else{crate::tr!("未检测到顶栏；可尝试“栖屿置顶”，避免系统顶栏未上报占用。", "No top bar detected. Choose Above Top Bar if the system did not report its reserved area.").to_string()});
                                 }
                             }
                         });
@@ -3089,7 +3098,7 @@ impl App {
                                         });
                                         if self.settings.wechat_wake_method==WechatWakeMethod::Shortcut {
                                             wechat_shortcut_control(ui, &mut self.settings.wechat_wake_shortcut);
-                                            settings_hint(ui,crate::tr!("先在贾维斯录入组合键，再到微信「设置 → 快捷键」，把「显示/隐藏窗口」设成同一组键。如果微信已占用这组键，请在贾维斯点「手动输入」。", "Record the shortcut in Jarvis first, then set the same keys for Show/Hide Window in WeChat Settings → Shortcuts. If WeChat already uses those keys, choose Enter manually in Jarvis."));
+                                            settings_hint(ui,crate::tr!("先在栖屿录入组合键，再到微信「设置 → 快捷键」，把「显示/隐藏窗口」设成同一组键。如果微信已占用这组键，请在栖屿点「手动输入」。", "Record the shortcut in Qiyu first, then set the same keys for Show/Hide Window in WeChat Settings → Shortcuts. If WeChat already uses those keys, choose Enter manually in Qiyu."));
                                             if !self.settings.wechat_wake_shortcut.trim().is_empty() && WechatWakeShortcut::parse(&self.settings.wechat_wake_shortcut).is_none() {
                                                 ui.add(egui::Label::new(egui::RichText::new(crate::tr!("当前使用系统托盘。组合键需用 Ctrl、Alt 或 Shift 搭配字母、数字、空格或 F1–F12。", "Using the system tray. Use Ctrl, Alt, or Shift with a letter, number, Space, or F1–F12.")).size(11.5).color(Color32::from_rgb(230,150,40))).wrap());
                                             }
@@ -3187,7 +3196,7 @@ impl App {
                             ui.separator();
                             let sync_before=self.settings.mail_sync_operations;
                             ui.add_enabled_ui(self.mail.manage.pending.is_empty(),|ui|{
-                                setting_row(ui,crate::tr!("同步邮件操作到邮箱", "Sync Mail Changes"),crate::tr!("已读、删除和恢复同步到邮箱；关闭时只整理贾维斯里的记录，切换不会补交之前的操作", "Sync read, delete, and restore actions to your mail server. Changes made while this setting is off stay in Jarvis."),&mut self.settings.mail_sync_operations);
+                                setting_row(ui,crate::tr!("同步邮件操作到邮箱", "Sync Mail Changes"),crate::tr!("已读、删除和恢复同步到邮箱；关闭时只整理栖屿里的记录，切换不会补交之前的操作", "Sync read, delete, and restore actions to your mail server. Changes made while this setting is off stay in Qiyu."),&mut self.settings.mail_sync_operations);
                             });
                             if sync_before!=self.settings.mail_sync_operations{self.mail_manage_mode_changed();}
                             ui.separator();
@@ -3528,7 +3537,7 @@ impl App {
                         }
                     }
                     _=>{
-                        settings_label(ui,crate::tr!("贾维斯 Jarvis", "Jarvis"));
+                        settings_label(ui,crate::tr!("栖屿 Qiyu", "Qiyu"));
                         settings_card(ui,|ui|{
                             ui.horizontal(|ui|{
                                 ui.label(egui::RichText::new(crate::tr!("版本 {}", "Version {}";env!("CARGO_PKG_VERSION"))).size(13.0));
@@ -3539,7 +3548,7 @@ impl App {
                                     if toggle.changed() {
                                         self.updates.set_auto_update(self.settings.auto_update);
                                     }
-                                    toggle.on_hover_text(crate::tr!("后台下载，退出贾维斯时安装，下次打开即生效。", "Download updates in the background and install when Jarvis quits."));
+                                    toggle.on_hover_text(crate::tr!("后台下载，退出栖屿时安装，下次打开即生效。", "Download updates in the background and install when Qiyu quits."));
                                     ui.vertical(|ui|self.updates.ui(ui));
                                 }
                             });
@@ -3548,7 +3557,7 @@ impl App {
                                 if ui.button(crate::tr!("打开本地数据目录", "Open Data Folder")).clicked(){self.pending.push(Cmd::Open(crate::model::config_dir()));}
                                 if caps.diagnostics && ui.button(crate::tr!("收集诊断", "Collect Diagnostics")).clicked(){
                                     // 另起诊断进程：在新窗口里收集，诊断包保存到桌面并自动选中。
-                                    if crate::diagnostics_tool::launch().is_err(){self.say(crate::tr!("无法启动诊断收集，请从{}打开「收集贾维斯诊断」", "Could not open diagnostics. Launch Jarvis Diagnostics from the {}.";platform.app_menu()));}
+                                    if crate::diagnostics_tool::launch().is_err(){self.say(crate::tr!("无法启动诊断收集，请从{}打开「收集栖屿诊断」", "Could not open diagnostics. Launch Qiyu Diagnostics from the {}.";platform.app_menu()));}
                                 }
                                 ui.label(egui::RichText::new(crate::tr!("设备图标：Solar Icons · 480 Design", "Device icons: Solar Icons · 480 Design")).size(11.0).color(settings_color(ctx,Color32::from_gray(150),Color32::from_gray(105))));
                                 ui.hyperlink_to("CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/");

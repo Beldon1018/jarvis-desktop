@@ -20,7 +20,7 @@ use tungstenite::{
     Message,
 };
 
-const TOKEN: &str = "jarvis-fixture-token";
+const TOKEN: &str = "qiyu-fixture-token";
 const DEADLINE: Duration = Duration::from_secs(5);
 const INITIALIZE: &str = r#"{"id":1,"method":"initialize","params":{"title":"岛仔联调"}} "#;
 const RESULT: &str = r#"{"id":1,"result":{}}"#;
@@ -33,7 +33,7 @@ impl TokenFile {
     fn new() -> Self {
         static SEQUENCE: AtomicU64 = AtomicU64::new(0);
         let path = env::temp_dir().join(format!(
-            "jarvis-codex-adapter-test-{}-{}.token",
+            "qiyu-codex-adapter-test-{}-{}.token",
             std::process::id(),
             SEQUENCE.fetch_add(1, Ordering::Relaxed)
         ));
@@ -42,15 +42,15 @@ impl TokenFile {
     }
 
     fn command(&self, listener: &TcpListener) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_jarvis-codex-adapter"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_qiyu-codex-adapter"));
         command
             .arg("app-server")
             .arg("--analytics-default-enabled")
             .env(
-                "JARVIS_CODEX_APP_SERVER_URL",
+                "QIYU_CODEX_APP_SERVER_URL",
                 format!("ws://{}", listener.local_addr().unwrap()),
             )
-            .env("JARVIS_CODEX_APP_SERVER_TOKEN_FILE", &self.0);
+            .env("QIYU_CODEX_APP_SERVER_TOKEN_FILE", &self.0);
         command
     }
 }
@@ -136,9 +136,9 @@ fn codex_adapter_reports_auth_failure_without_echoing_the_gateway_body() {
 
 #[test]
 fn unrelated_invocation_preserves_the_real_cli_exit_code() {
-    let output = Command::new(env!("CARGO_BIN_EXE_jarvis-codex-adapter"))
+    let output = Command::new(env!("CARGO_BIN_EXE_qiyu-codex-adapter"))
         .args(["/d", "/c", "exit 37"])
-        .env("JARVIS_CODEX_REAL_CLI", env::var_os("ComSpec").unwrap())
+        .env("QIYU_CODEX_REAL_CLI", env::var_os("ComSpec").unwrap())
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(37));

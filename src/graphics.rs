@@ -11,7 +11,7 @@ fn compatible(mut options:eframe::NativeOptions,backends:eframe::wgpu::Backends)
     if backends!=eframe::wgpu::Backends::DX12 {options.wgpu_options.direct_composition=false;}
     if let eframe::egui_wgpu::WgpuSetup::CreateNew(setup)=&mut options.wgpu_options.wgpu_setup {
         setup.instance_descriptor.backends=backends;
-        setup.power_preference=power_preference(std::env::var("JARVIS_GPU").ok().as_deref());
+        setup.power_preference=power_preference(std::env::var("QIYU_GPU").or_else(|_|std::env::var("JARVIS_GPU")).ok().as_deref());
         // DX12 在一块显卡上渲染、再交给另一块显卡驱动的屏幕显示时，部分驱动（AMD 核显 + 独显直连，#351）
         // 每次呈现都会泄漏几百 KB 进程内存。优先用驱动岛所在屏幕的显卡，避开跨显卡呈现。
         #[cfg(windows)]
@@ -20,7 +20,7 @@ fn compatible(mut options:eframe::NativeOptions,backends:eframe::wgpu::Backends)
             setup.native_adapter_selector=Some(std::sync::Arc::new(move|adapters,surface|select_display_adapter(adapters,surface,prefer_high)));
         }
         // 默认的 Performance 让 DX12 分配器按 256MB 显存块 + 64MB 上传块预留。核显没有独立显存，
-        // 这些都算进贾维斯进程内存（实测 60MB → 530MB）。贾维斯的纹理只有几 MB，按小块分配即可。
+        // 这些都算进栖屿进程内存（实测 60MB → 530MB）。栖屿的纹理只有几 MB，按小块分配即可。
         let base=setup.device_descriptor.clone();
         setup.device_descriptor=std::sync::Arc::new(move|adapter|small_memory_blocks(base(adapter)));
     }
@@ -62,7 +62,7 @@ fn select_display_adapter(adapters:&[eframe::wgpu::Adapter],surface:Option<&efra
             discrete:kind==eframe::wgpu::DeviceType::DiscreteGpu,
         }
     }).collect();
-    let index=pick_adapter(&fits,prefer_high).ok_or_else(||"没有能显示到贾维斯窗口的 DX12 显卡".to_string())?;
+    let index=pick_adapter(&fits,prefer_high).ok_or_else(||"没有能显示到栖屿窗口的 DX12 显卡".to_string())?;
     Ok(usable[index].clone())
 }
 
@@ -70,8 +70,8 @@ fn select_display_adapter(adapters:&[eframe::wgpu::Adapter],surface:Option<&efra
 #[cfg(windows)]
 pub(crate) fn island_monitor()->Option<isize> {
     use windows::Win32::{Foundation::POINT,Graphics::Gdi::{MonitorFromPoint,MONITOR_DEFAULTTOPRIMARY}};
-    let displays=jarvis::display_layout::connected();
-    let display=jarvis::display_layout::selected(&displays,&jarvis::model::Settings::load().display_id)?;
+    let displays=qiyu::display_layout::connected();
+    let display=qiyu::display_layout::selected(&displays,&qiyu::model::Settings::load().display_id)?;
     let b=display.bounds;
     let center=POINT{x:b.left+(b.right-b.left)/2,y:b.top+(b.bottom-b.top)/2};
     let monitor=unsafe{MonitorFromPoint(center,MONITOR_DEFAULTTOPRIMARY)};
@@ -89,12 +89,12 @@ pub(crate) fn adapter_monitors(adapter:&eframe::wgpu::Adapter)->Vec<isize> {
         .collect()
 }
 
-/// 排障用：`JARVIS_GPU=high` 在双显卡电脑上改用独立显卡，其余情况沿用低功耗显卡。
+/// 排障用：`QIYU_GPU=high` 在双显卡电脑上改用独立显卡，其余情况沿用低功耗显卡。
 fn power_preference(value:Option<&str>)->eframe::wgpu::PowerPreference {
     if value.is_some_and(|value|value.trim().eq_ignore_ascii_case("high")) {eframe::wgpu::PowerPreference::HighPerformance}
     else {eframe::wgpu::PowerPreference::LowPower}
 }
-/// 贾维斯同时存在的纹理只有几十张。DX12 会按绑定上限预建整张描述符表：
+/// 栖屿同时存在的纹理只有几十张。DX12 会按绑定上限预建整张描述符表：
 /// 默认 100 万项约 61MB，65536 项约 4MB，仍有上千倍余量。
 const MAX_BINDINGS:u32=65_536;
 fn small_memory_blocks(descriptor:eframe::wgpu::DeviceDescriptor<'static>)->eframe::wgpu::DeviceDescriptor<'static>{
@@ -105,7 +105,7 @@ fn small_memory_blocks(descriptor:eframe::wgpu::DeviceDescriptor<'static>)->efra
 /// 兼容渲染优先用 Direct3D 12（Windows 原生、睡眠唤醒与换屏处理最稳）；
 /// 设备不支持时再退到 Vulkan。两者都不经过显卡的 OpenGL 驱动。
 fn launch_compatible(options:eframe::NativeOptions,launch:&mut impl FnMut(eframe::NativeOptions)->eframe::Result<()>)->eframe::Result<()> {
-    launch_compatible_with(jarvis::renderer::compat_prefers_vulkan(),options,launch)
+    launch_compatible_with(qiyu::renderer::compat_prefers_vulkan(),options,launch)
 }
 
 /// `prefer_vulkan`：Direct3D 12 在这台电脑上内存失控过（见 `renderer::request_backend_fallback`），先用 Vulkan。
@@ -134,8 +134,8 @@ fn launch_compatible_with(prefer_vulkan:bool,options:eframe::NativeOptions,launc
 
 pub fn run(options:eframe::NativeOptions,mut launch:impl FnMut(eframe::NativeOptions)->eframe::Result<()>)->eframe::Result<()> {
     // 上次崩在显卡 OpenGL 驱动里时，崩溃处理留下的标记会在这里转成设置。
-    let _=jarvis::renderer::apply_pending_fallback();
-    let renderer=std::env::var("JARVIS_RENDERER").unwrap_or_default();
+    let _=qiyu::renderer::apply_pending_fallback();
+    let renderer=std::env::var("QIYU_RENDERER").or_else(|_|std::env::var("JARVIS_RENDERER")).unwrap_or_default();
     // macOS 默认走 Metal。OpenGL 的透明后缓冲在部分 macOS/Retina 组合下会表现为
     // 一整块不透明白底，而且窗口形变时提交延迟明显；Metal 的预乘透明合成更稳定。
     #[cfg(target_os = "macos")]
@@ -162,28 +162,28 @@ fn run_with_renderer(renderer:&str,options:eframe::NativeOptions,mut launch:impl
         {
             return Err(eframe::Error::AppCreation("强制 Vulkan 渲染要求使用 Vulkan 设备".into()));
         }
-        jarvis::renderer::set_compat_active(true);
+        qiyu::renderer::set_compat_active(true);
         return launch(compatible(options,eframe::wgpu::Backends::VULKAN)).map_err(|error|{
-            jarvis::renderer::set_compat_active(false);
+            qiyu::renderer::set_compat_active(false);
             eframe::Error::AppCreation(format!("强制 Vulkan 渲染启动失败：{error}").into())
         });
     }
     let forced=renderer.eq_ignore_ascii_case("wgpu");
     #[cfg(all(windows, feature = "sdk-js", feature = "sdk-material"))]
-    let compat_enabled=jarvis::renderer::compat_requested();
+    let compat_enabled=qiyu::renderer::compat_requested();
     #[cfg(not(all(windows, feature = "sdk-js", feature = "sdk-material")))]
-    let compat_enabled=!forced && jarvis::renderer::compat_requested();
+    let compat_enabled=!forced && qiyu::renderer::compat_requested();
     let compat_first=forced || compat_enabled;
     #[cfg(all(windows, feature = "sdk-material"))]
     let options={
         let mut options=options;
-        let debug=jarvis::material::debug_requested();
+        let debug=qiyu::material::debug_requested();
         #[cfg(feature="sdk-js")]
-        let installed=compat_enabled && !jarvis::material::falling_back() && !debug
-            && jarvis::sdk_spike::LocalPlugins::startup_material(&jarvis::model::config_dir().join("local-plugins"));
+        let installed=compat_enabled && !qiyu::material::falling_back() && !debug
+            && qiyu::sdk_spike::LocalPlugins::startup_material(&qiyu::model::config_dir().join("local-plugins"));
         #[cfg(not(feature="sdk-js"))]
         let installed=false;
-        jarvis::material::configure_startup(&mut options,compat_first,debug || installed);
+        qiyu::material::configure_startup(&mut options,compat_first,debug || installed);
         options
     };
     run_with(compat_first,options,launch)
@@ -200,12 +200,12 @@ fn run_with(compat_first:bool,options:eframe::NativeOptions,mut launch:impl FnMu
     if compat_first {
         // 兼容渲染是被要求的（设置、崩溃标记或环境变量），但这台电脑可能根本没有 DX12 / Vulkan 设备
         // （远程桌面、虚拟机、只有基本显示适配器、老显卡）。这时退回 OpenGL，不让用户每次都打不开。
-        jarvis::renderer::set_compat_active(true);
+        qiyu::renderer::set_compat_active(true);
         let error=match launch_compatible(options.clone(),&mut launch) {
             Err(error @ eframe::Error::Wgpu(_))=>error,
             result=>return result,
         };
-        jarvis::renderer::set_compat_active(false);
+        qiyu::renderer::set_compat_active(false);
         return launch(opengl(options)).map_err(|fallback|eframe::Error::AppCreation(format!(
             "兼容图形后端无法启动：{error}\nOpenGL 也无法启动：{fallback}\n请安装电脑厂商提供的显卡驱动后重试。"
         ).into()));
@@ -217,7 +217,7 @@ fn run_with(compat_first:bool,options:eframe::NativeOptions,mut launch:impl FnMu
         Err(error @ (eframe::Error::OpenGL(_)|eframe::Error::Glutin(_)|eframe::Error::NoGlutinConfigs(..)))=>error,
         Err(error)=>return Err(error),
     };
-    jarvis::renderer::set_compat_active(true);
+    qiyu::renderer::set_compat_active(true);
     launch_compatible(fallback_options,&mut launch).map_err(|fallback|eframe::Error::AppCreation(format!(
         "OpenGL 初始化失败：{error}\n兼容图形后端也无法启动：{fallback}\n请安装电脑厂商提供的显卡驱动后重试。"
     ).into()))
@@ -284,7 +284,7 @@ mod tests {
     #[test]
     fn compatible_fallbacks_drop_the_transparent_swapchain() {
         let mut options=eframe::NativeOptions::default();
-        jarvis::material::configure_startup(&mut options,true,true);
+        qiyu::material::configure_startup(&mut options,true,true);
         let mut attempts=Vec::new();
         run_with(true,options,|options|{
             attempts.push((options.renderer,options.wgpu_options.direct_composition));
@@ -301,7 +301,7 @@ mod tests {
     #[test]
     fn direct_composition_failure_retries_ordinary_dx12() {
         let mut options=eframe::NativeOptions::default();
-        jarvis::material::configure_startup(&mut options,true,true);
+        qiyu::material::configure_startup(&mut options,true,true);
         let mut attempts=Vec::new();
         launch_compatible(options,&mut |options|{
             let eframe::egui_wgpu::WgpuSetup::CreateNew(setup)=options.wgpu_options.wgpu_setup else{panic!("应创建兼容图形设备")};

@@ -194,7 +194,7 @@ impl Poller {
                     let (tx, rx) = mpsc::channel();
                     let (protocol, read) = (target.protocol, self.read);
                     let worker = thread::Builder::new()
-                        .name("jarvis-usb-battery".into())
+                        .name("qiyu-usb-battery".into())
                         .spawn(move || {
                             let reading = read(&slot.0, protocol)
                                 .filter(|(percent, _)| *percent <= 100)
@@ -257,7 +257,7 @@ mod tests {
         }];
         let package = Package::parse(
             br#"{
-            "id":"jarvis.wireless-receivers","api_version":2,"version":"1.1.0",
+            "id":"qiyu.wireless-receivers","api_version":2,"version":"1.1.0",
             "receivers":[{"vid":"3554","pid":"F58A","name":"VXE R1","battery_protocol":"compx"}]
         }"#,
         )

@@ -95,7 +95,7 @@ fn plugin_quota_uses_the_existing_panel_without_changing_builtin_accounts() {
     assert!(shows(&h, "已用 2.5 USD"));
     assert_eq!(h.app.quota.config, original);
     assert_eq!(h.app.quota.rows.len(), 1);
-    if let Some(path) = std::env::var_os("JARVIS_PLUGIN_QUOTA_PREVIEW") {
+    if let Some(path) = std::env::var_os("QIYU_PLUGIN_QUOTA_PREVIEW") {
         let path = std::path::PathBuf::from(path);
         fs::create_dir_all(&path).unwrap();
         let mut raster = feature_raster();

@@ -1,12 +1,12 @@
 //! 持久化与状态模型。
 //!
-//! 文件布局为迁移兼容保持稳定，默认目录使用独立的 `%APPDATA%\Jarvis`：
-//!   %APPDATA%\Jarvis\settings.txt   -> pet=0/1, minimal=0/1
-//!   %APPDATA%\Jarvis\todo.txt
-//!   %APPDATA%\Jarvis\water.txt      -> bottle=<ml> / goal=<ml> / start=YYYY-MM-DD
-//!   %APPDATA%\Jarvis\shelf.txt      -> 置物清单（每行一个绝对路径）
+//! 文件布局为迁移兼容保持稳定，默认目录使用独立的 `%APPDATA%\Qiyu`：
+//!   %APPDATA%\Qiyu\settings.txt   -> pet=0/1, minimal=0/1
+//!   %APPDATA%\Qiyu\todo.txt
+//!   %APPDATA%\Qiyu\water.txt      -> bottle=<ml> / goal=<ml> / start=YYYY-MM-DD
+//!   %APPDATA%\Qiyu\shelf.txt      -> 置物清单（每行一个绝对路径）
 //!
-//! 设置环境变量 `JARVIS_DATA_DIR` 可把以上目录整体改到别处（用于与已安装的
+//! 设置环境变量 `QIYU_DATA_DIR` 可把以上目录整体改到别处（用于与已安装的
 //! 原工具并存、或跑测试时不碰真实数据）。
 
 use crate::locale::Language;
@@ -81,37 +81,7 @@ impl WechatWakeShortcut {
     }
 }
 
-fn env_dir(key: &str) -> PathBuf {
-    PathBuf::from(std::env::var(key).unwrap_or_else(|_| ".".into()))
-}
-
-pub fn config_dir() -> PathBuf {
-    if let Ok(root) = std::env::var("JARVIS_DATA_DIR") {
-        return PathBuf::from(root);
-    }
-    // 兼容旧安装的测试与迁移脚本；新安装只使用 JARVIS_DATA_DIR。
-    if let Ok(root) = std::env::var("DAOZAI_DATA_DIR") {
-        return PathBuf::from(root);
-    }
-    #[cfg(windows)]
-    {
-        return env_dir("APPDATA").join("Jarvis");
-    }
-    #[cfg(target_os = "macos")]
-    {
-        if let Some(home) = std::env::var_os("HOME") {
-            return PathBuf::from(home).join("Library/Application Support/Jarvis");
-        }
-        return PathBuf::from(".jarvis");
-    }
-    #[cfg(not(any(windows, target_os = "macos")))]
-    {
-        if let Some(home) = std::env::var_os("HOME") {
-            return PathBuf::from(home).join(".local/share/jarvis");
-        }
-        env_dir("APPDATA").join("Jarvis")
-    }
-}
+pub use crate::profile::config_dir;
 
 fn read_kv(path: &Path) -> Vec<(String, String)> {
     let mut out = Vec::new();
@@ -320,7 +290,7 @@ impl IslandShape {
     }
 }
 
-pub use jarvis_core::navigation::Dock;
+pub use qiyu_core::navigation::Dock;
 
 pub fn dock_label(dock: Dock) -> &'static str {
     match dock {
@@ -376,7 +346,7 @@ impl ResidentDate {
     }
 }
 
-pub(crate) use jarvis_core::navigation::{ordered_pages, OrderedPage};
+pub(crate) use qiyu_core::navigation::{ordered_pages, OrderedPage};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AutostartState {
@@ -415,6 +385,7 @@ pub struct Settings {
     pub dock: Dock,
     pub settings_theme: crate::settings_theme::SettingsTheme,
     pub pet: bool,
+    pub mascot_avatar: qiyu_ui::mascot::Avatar,
     pub minimal: bool,
     pub browser_minimal: bool,
     pub avoid_browsers: bool,
@@ -535,6 +506,7 @@ impl Default for Settings {
             dock: Dock::Top,
             settings_theme: Default::default(),
             pet: true,
+            mascot_avatar: Default::default(),
             minimal: false,
             browser_minimal: false,
             avoid_browsers: true,
@@ -741,6 +713,7 @@ impl Settings {
                 }
                 "oled_shift" => s.oled_shift = v != "0",
                 "pet" => s.pet = v == "1" || v.eq_ignore_ascii_case("true"),
+                "mascot_avatar" => s.mascot_avatar = qiyu_ui::mascot::Avatar::from_key(&v),
                 "minimal" => s.minimal = v == "1" || v.eq_ignore_ascii_case("true"),
                 "browser_minimal" => s.browser_minimal = v == "1",
                 "avoid_browsers" => s.avoid_browsers = v != "0",
@@ -997,6 +970,7 @@ impl Settings {
                         "0".to_string()
                     },
                 ),
+                ("mascot_avatar".into(), self.mascot_avatar.key().into()),
                 (
                     "minimal".into(),
                     if self.minimal {
@@ -1275,27 +1249,27 @@ impl Settings {
 }
 
 #[cfg_attr(not(test), allow(unused_imports))]
-pub use jarvis_features::tasks::{
+pub use qiyu_features::tasks::{
     TodoItem, TodoList, REPEAT_ALL, REPEAT_WEEKEND, REPEAT_WORKDAYS, WEEKDAY_NAMES,
 };
 
 /// 兼容根应用的本地化包装。
 pub fn repeat_label(mask: u8) -> String {
-    jarvis_features::tasks::repeat_label(mask, crate::locale::is_english())
+    qiyu_features::tasks::repeat_label(mask, crate::locale::is_english())
 }
 
 /// 兼容根应用的本地化包装。
 pub fn repeat_tag(mask: u8) -> String {
-    jarvis_features::tasks::repeat_tag(mask, crate::locale::is_english())
+    qiyu_features::tasks::repeat_tag(mask, crate::locale::is_english())
 }
 
 pub(crate) fn weekday_names() -> &'static [&'static str; 7] {
-    jarvis_features::tasks::weekday_names(crate::locale::is_english())
+    qiyu_features::tasks::weekday_names(crate::locale::is_english())
 }
 
-pub use jarvis_features::health::Water;
+pub use qiyu_features::health::Water;
 
-pub use jarvis_features::shelf::Shelf;
+pub use qiyu_features::shelf::Shelf;
 
 pub fn human_size(bytes: u64) -> String {
     const KB: f64 = 1024.0;
@@ -1321,14 +1295,14 @@ mod tests {
             .lock()
             .unwrap_or_else(|err| err.into_inner());
         let dir = std::env::temp_dir().join(format!(
-            "jarvis-auto-update-settings-{}",
+            "qiyu-auto-update-settings-{}",
             std::process::id()
         ));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("settings.txt");
         fs::write(&path, "language=en\n").unwrap();
-        let previous = std::env::var_os("JARVIS_DATA_DIR");
-        std::env::set_var("JARVIS_DATA_DIR", &dir);
+        let previous = std::env::var_os("QIYU_DATA_DIR");
+        std::env::set_var("QIYU_DATA_DIR", &dir);
         let mut settings = Settings::load();
         let legacy = settings.auto_update;
         settings.auto_update = true;
@@ -1338,8 +1312,8 @@ mod tests {
         settings.save();
         let disabled = Settings::load().auto_update;
         match previous {
-            Some(path) => std::env::set_var("JARVIS_DATA_DIR", path),
-            None => std::env::remove_var("JARVIS_DATA_DIR"),
+            Some(path) => std::env::set_var("QIYU_DATA_DIR", path),
+            None => std::env::remove_var("QIYU_DATA_DIR"),
         }
         fs::remove_file(path).unwrap();
         fs::remove_dir(dir).unwrap();
@@ -1353,13 +1327,13 @@ mod tests {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         let dir = std::env::temp_dir().join(format!(
-            "jarvis-temperature-settings-{}",
+            "qiyu-temperature-settings-{}",
             std::process::id()
         ));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("settings.txt");
-        let previous = std::env::var_os("JARVIS_DATA_DIR");
-        std::env::set_var("JARVIS_DATA_DIR", &dir);
+        let previous = std::env::var_os("QIYU_DATA_DIR");
+        std::env::set_var("QIYU_DATA_DIR", &dir);
 
         fs::write(&path, "performance_metrics=7\n").unwrap();
         let disabled_by_default = Settings::load();
@@ -1372,8 +1346,8 @@ mod tests {
         let disabled = Settings::load();
 
         match previous {
-            Some(previous) => std::env::set_var("JARVIS_DATA_DIR", previous),
-            None => std::env::remove_var("JARVIS_DATA_DIR"),
+            Some(previous) => std::env::set_var("QIYU_DATA_DIR", previous),
+            None => std::env::remove_var("QIYU_DATA_DIR"),
         }
         fs::remove_file(path).unwrap();
         fs::remove_dir(dir).unwrap();
@@ -1424,13 +1398,13 @@ mod tests {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         let dir = std::env::temp_dir().join(format!(
-            "jarvis-wechat-wake-settings-{}",
+            "qiyu-wechat-wake-settings-{}",
             std::process::id()
         ));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("settings.txt");
-        let previous = std::env::var_os("JARVIS_DATA_DIR");
-        std::env::set_var("JARVIS_DATA_DIR", &dir);
+        let previous = std::env::var_os("QIYU_DATA_DIR");
+        std::env::set_var("QIYU_DATA_DIR", &dir);
 
         fs::write(&path, "wechat_tray_open=0\n").unwrap();
         let legacy_off = Settings::load();
@@ -1444,9 +1418,9 @@ mod tests {
         let reloaded = Settings::load();
 
         if let Some(previous) = previous {
-            std::env::set_var("JARVIS_DATA_DIR", previous);
+            std::env::set_var("QIYU_DATA_DIR", previous);
         } else {
-            std::env::remove_var("JARVIS_DATA_DIR");
+            std::env::remove_var("QIYU_DATA_DIR");
         }
         fs::remove_file(path).unwrap();
         fs::remove_dir(dir).unwrap();
@@ -1468,15 +1442,15 @@ mod tests {
             .unwrap()
             .as_nanos();
         let dir = std::env::temp_dir().join(format!(
-            "jarvis-capture-settings-{}-{nonce}",
+            "qiyu-capture-settings-{}-{nonce}",
             std::process::id()
         ));
         fs::create_dir(&dir).unwrap();
         let path = dir.join("settings.txt");
         fs::write(&path, b"hide_fullscreen=0\n").unwrap();
 
-        let previous = std::env::var_os("JARVIS_DATA_DIR");
-        std::env::set_var("JARVIS_DATA_DIR", &dir);
+        let previous = std::env::var_os("QIYU_DATA_DIR");
+        std::env::set_var("QIYU_DATA_DIR", &dir);
         let mut settings = Settings::load();
         let legacy_disabled = !settings.exclude_from_capture && !settings.hide_fullscreen;
         settings.exclude_from_capture = true;
@@ -1486,8 +1460,8 @@ mod tests {
         settings.save();
         let disabled = Settings::load();
         match previous {
-            Some(previous) => std::env::set_var("JARVIS_DATA_DIR", previous),
-            None => std::env::remove_var("JARVIS_DATA_DIR"),
+            Some(previous) => std::env::set_var("QIYU_DATA_DIR", previous),
+            None => std::env::remove_var("QIYU_DATA_DIR"),
         }
         fs::remove_file(path).unwrap();
         fs::remove_dir(dir).unwrap();
@@ -1543,15 +1517,15 @@ mod tests {
             .unwrap()
             .as_nanos();
         let dir = std::env::temp_dir().join(format!(
-            "jarvis-island-size-migration-{}-{nonce}",
+            "qiyu-island-size-migration-{}-{nonce}",
             std::process::id()
         ));
         fs::create_dir(&dir).unwrap();
         let path = dir.join("settings.txt");
         fs::write(&path, b"island_size=100\n").unwrap();
 
-        let previous = std::env::var_os("JARVIS_DATA_DIR");
-        std::env::set_var("JARVIS_DATA_DIR", &dir);
+        let previous = std::env::var_os("QIYU_DATA_DIR");
+        std::env::set_var("QIYU_DATA_DIR", &dir);
         let mut migrated = Settings::load();
         assert_eq!(migrated.island_size, DEFAULT_ISLAND_SIZE);
         assert_eq!(migrated.appearance_revision, APPEARANCE_REVISION);
@@ -1559,8 +1533,8 @@ mod tests {
         migrated.save();
         let manual_100 = Settings::load();
         match previous {
-            Some(previous) => std::env::set_var("JARVIS_DATA_DIR", previous),
-            None => std::env::remove_var("JARVIS_DATA_DIR"),
+            Some(previous) => std::env::set_var("QIYU_DATA_DIR", previous),
+            None => std::env::remove_var("QIYU_DATA_DIR"),
         }
         fs::remove_file(path).unwrap();
         fs::remove_dir(dir).unwrap();
@@ -1570,7 +1544,7 @@ mod tests {
 
     #[test]
     fn quality_save_preserves_neighbor_and_cleans_failed_writes() {
-        let dir = std::env::temp_dir().join(format!("jarvis-quality-save-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("qiyu-quality-save-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("settings.txt");
         let neighbor = dir.join("settings.tmp");
@@ -1606,7 +1580,7 @@ mod tests {
     #[test]
     fn atomic_write_replaces_existing_settings() {
         let dir = std::env::temp_dir().join(format!(
-            "jarvis-save-{}-{}",
+            "qiyu-save-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -1629,7 +1603,7 @@ mod tests {
     #[test]
     fn quality_concurrent_saves_publish_one_complete_value() {
         let dir =
-            std::env::temp_dir().join(format!("jarvis-quality-concurrent-{}", std::process::id()));
+            std::env::temp_dir().join(format!("qiyu-quality-concurrent-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("cache.lrc");
         let gate = std::sync::Arc::new(std::sync::Barrier::new(4));

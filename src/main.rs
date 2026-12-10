@@ -1,13 +1,13 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
-//! 桌面外壳：无边框透明窗口 + 托盘 + 系统数据，界面全部交给 `jarvis::app::App`。
+//! 桌面外壳：无边框透明窗口 + 托盘 + 系统数据，界面全部交给 `qiyu::app::App`。
 
 use eframe::egui::{self, Color32, Pos2};
-use jarvis::app::{self, App, Cmd, Env, Options};
-use jarvis::smtc;
+use qiyu::app::{self, App, Cmd, Env, Options};
+use qiyu::smtc;
 #[cfg(windows)]
-use jarvis::messenger::{self,OpenError,TaskbarEvent};
-use jarvis::poll_clock::PollClock;
-use jarvis_platform::media::MediaController;
+use qiyu::messenger::{self,OpenError,TaskbarEvent};
+use qiyu::poll_clock::PollClock;
+use qiyu_platform::media::MediaController;
 use std::time::{Duration, Instant};
 
 mod diagnostics;
@@ -32,14 +32,14 @@ struct Shell {
     seek_rx: Option<(&'static str,std::sync::mpsc::Receiver<bool>)>,
     media_platform:Option<smtc::PlatformMedia>,
     music_volume_rx:Option<(String,std::sync::mpsc::Receiver<bool>)>,
-    _resource_monitor:Option<jarvis::resources::Monitor>,
+    _resource_monitor:Option<qiyu::resources::Monitor>,
     resource_at:PollClock,
     guard_notified:bool,
     #[cfg(target_os = "macos")]
     accessibility_notified:bool,
     #[cfg(target_os = "macos")]
     ax_at:PollClock,
-    /// 兼容渲染（DX12）的显卡与内存检查：岛换到别的显卡驱动的屏幕、或内存失控时重启贾维斯。
+    /// 兼容渲染（DX12）的显卡与内存检查：岛换到别的显卡驱动的屏幕、或内存失控时重启栖屿。
     #[cfg(windows)]
     renderer_watch:RendererWatch,
     media_enabled: smtc::Poller,
@@ -50,33 +50,33 @@ struct Shell {
     placed: bool,
     placement_at: PollClock,
     placement_scale: f32,
-    placed_bounds: Option<jarvis::display_layout::Bounds>,
+    placed_bounds: Option<qiyu::display_layout::Bounds>,
     #[cfg(windows)]
     horizontal_width: f32,
     /// 上次定位时的目标屏幕、水平位置与 OLED 像素偏移；变化后立即重新定位，不等下一次轮询。
-    placement_key: (String, i32, jarvis::model::Dock, bool, (i32, i32)),
+    placement_key: (String, i32, qiyu::model::Dock, bool, (i32, i32)),
     /// OLED 像素偏移当前实际使用的位移；展开、拖拽、隐藏时保持不变。
     #[cfg(windows)]
     oled_shift: (i32, i32),
     #[cfg(target_os = "macos")]
     mac_window_size: egui::Vec2,
     #[cfg(target_os = "macos")]
-    mac_window: Option<jarvis_macos::window::NativeWindow>,
+    mac_window: Option<qiyu_macos::window::NativeWindow>,
     win_x: f32,
     win_y: f32,
     sys: (Option<u8>, bool, PollClock),
     #[cfg(windows)]
-    system_state: jarvis::system::Snapshot,
+    system_state: qiyu::system::Snapshot,
     #[cfg(windows)]
     system_ready: bool,
     #[cfg(windows)]
-    system_rx: std::sync::mpsc::Receiver<jarvis::system::Observation>,
-    fullscreen: Option<jarvis::display_layout::Bounds>,
-    input_state:jarvis::input::Monitor,
+    system_rx: std::sync::mpsc::Receiver<qiyu::system::Observation>,
+    fullscreen: Option<qiyu::display_layout::Bounds>,
+    input_state:qiyu::input::Monitor,
     #[cfg(windows)]
-    input_keys:Option<jarvis::input::Shortcuts>,
+    input_keys:Option<qiyu::input::Shortcuts>,
     #[cfg(windows)]
-    incoming: Option<jarvis::system::Notifications>,
+    incoming: Option<qiyu::system::Notifications>,
     #[cfg(windows)]
     messengers:messenger::Runtime,
     #[cfg(windows)]
@@ -90,11 +90,11 @@ struct Shell {
     hidden: bool,
     /// 毛玻璃皮肤的背景亮度采样（仅毛玻璃皮肤运行）。
     #[cfg(windows)]
-    backdrop: Option<jarvis::backdrop::Sampler>,
+    backdrop: Option<qiyu::backdrop::Sampler>,
     #[cfg(windows)]
-    native: Option<jarvis::native::Window>,
+    native: Option<qiyu::native::Window>,
     #[cfg(all(windows, feature = "sdk-material"))]
-    material: Option<jarvis::material::Runtime>,
+    material: Option<qiyu::material::Runtime>,
     #[cfg(all(windows, feature = "sdk-js", feature = "sdk-material"))]
     material_debug: bool,
     #[cfg(all(windows, feature = "sdk-js", feature = "sdk-material"))]
@@ -104,49 +104,49 @@ struct Shell {
     #[cfg(all(windows, feature = "sdk-js", feature = "sdk-material"))]
     material_failed: bool,
     #[cfg(windows)]
-    tray: Option<jarvis::tray::Tray>,
+    tray: Option<qiyu::tray::Tray>,
     #[cfg(windows)]
-    autostart: (jarvis::model::AutostartState, PollClock),
+    autostart: (qiyu::model::AutostartState, PollClock),
     /// v0.5.4：蓝牙音频设备（后台线程推送）与音量回声的静默窗口。
     #[cfg(windows)]
-    bt_rx: Option<jarvis::bt::Service>,
+    bt_rx: Option<qiyu::bt::Service>,
     #[cfg(target_os = "macos")]
-    bt_rx: Option<std::sync::mpsc::Receiver<Vec<jarvis::bt::Device>>>,
-    bt: Vec<jarvis::bt::Device>,
+    bt_rx: Option<std::sync::mpsc::Receiver<Vec<qiyu::bt::Device>>>,
+    bt: Vec<qiyu::bt::Device>,
     bt_ready: bool,
     #[cfg(windows)]
-    receiver_rx: Option<jarvis::bt::Service>,
-    receivers: Vec<jarvis::bt::Device>,
+    receiver_rx: Option<qiyu::bt::Service>,
+    receivers: Vec<qiyu::bt::Device>,
     volume_quiet: PollClock,
     /// v0.5.5：邮件收信服务（工作线程），以及上次同步给它的账号/开关快照。
     /// 邮箱模块开启时才存在；关闭后收信与整理线程随之退出。
-    mail: Option<jarvis::mail::Service>,
-    mail_sig: Option<(bool, u32, Vec<jarvis::mail::Account>)>,
+    mail: Option<qiyu::mail::Service>,
+    mail_sig: Option<(bool, u32, Vec<qiyu::mail::Account>)>,
     /// v0.5.6：日程（CalDAV）服务与上次下发的配置。
     /// 日程模块开启时才存在。
-    cal: Option<jarvis::calendar::Service>,
-    cal_sig: Option<(Vec<jarvis::calendar::Config>, bool)>,
+    cal: Option<qiyu::calendar::Service>,
+    cal_sig: Option<(Vec<qiyu::calendar::Config>, bool)>,
     /// 置物架模块开启且记录剪贴板时才监听系统剪贴板。
-    clipboard_watch: Option<jarvis::clipboard::Watcher>,
-    quota: jarvis::quota::Service,
-    quota_sig: Option<(bool,Vec<jarvis::quota::Account>)>,
+    clipboard_watch: Option<qiyu::clipboard::Watcher>,
+    quota: qiyu::quota::Service,
+    quota_sig: Option<(bool,Vec<qiyu::quota::Account>)>,
     quota_at: PollClock,
     #[cfg(target_os = "macos")]
-    mac_chat_notifications: jarvis_macos::notification::MacChatProvider,
+    mac_chat_notifications: qiyu_macos::notification::MacChatProvider,
     notification_at: PollClock,
 }
 
-fn module_off() -> &'static str { jarvis::tr!("该功能已在「页面管理」中关闭", "This feature is disabled in Pages") }
+fn module_off() -> &'static str { qiyu::tr!("该功能已在「页面管理」中关闭", "This feature is disabled in Pages") }
 
 impl Shell {
     fn reconcile_modules(&mut self,ctx:&egui::Context){
         let mail_on=self.app.module_on(app::MAIL_PAGE);
-        if mail_on!=self.mail.is_some() {self.mail=mail_on.then(jarvis::mail::Service::start);self.mail_sig=None;}
+        if mail_on!=self.mail.is_some() {self.mail=mail_on.then(qiyu::mail::Service::start);self.mail_sig=None;}
         let cal_on=self.app.module_on(app::CALENDAR_PAGE);
-        if cal_on!=self.cal.is_some() {self.cal=cal_on.then(jarvis::calendar::Service::start);self.cal_sig=None;}
+        if cal_on!=self.cal.is_some() {self.cal=cal_on.then(qiyu::calendar::Service::start);self.cal_sig=None;}
         let clipboard_on=self.app.clipboard_active();
         if clipboard_on!=self.clipboard_watch.is_some() {
-            self.clipboard_watch=if clipboard_on {let ctx=ctx.clone();jarvis::clipboard::watch(self.app.clipboard.clone(),move||ctx.request_repaint())}else{None};
+            self.clipboard_watch=if clipboard_on {let ctx=ctx.clone();qiyu::clipboard::watch(self.app.clipboard.clone(),move||ctx.request_repaint())}else{None};
         }
     }
 
@@ -166,7 +166,7 @@ impl Shell {
         for unread in self.messengers.exited(&self.app.pending_messengers){
             messenger::windows::trace(format!("清除已退出的{}提醒 账号 {}",unread.source.name(),unread.pid));
             if self.tray_opening.as_ref().is_some_and(|(target,_)|*target==unread) || self.opening_messenger.is_some_and(|(target,_)|target==unread){
-                self.app.messenger_unavailable(jarvis::tr!("{} 账号已退出", "{} has closed";unread.source.name()));
+                self.app.messenger_unavailable(qiyu::tr!("{} 账号已退出", "{} has closed";unread.source.name()));
             }
             self.app.discard_unread(unread);
             ctx.request_repaint();
@@ -175,7 +175,7 @@ impl Shell {
     }
 
     #[cfg(windows)]
-    fn sync_capture_exclusion(app: &mut App, window: Option<&mut jarvis::native::Window>) -> bool {
+    fn sync_capture_exclusion(app: &mut App, window: Option<&mut qiyu::native::Window>) -> bool {
         #[cfg(feature = "sdk-material")]
         if app.material_capture_forced {
             app.capture_exclusion_request = None;
@@ -191,7 +191,7 @@ impl Shell {
                     window.take_capture_exclusion_error()
                 })
             }),
-            None => desired.then(|| jarvis::tr!("当前窗口无法应用截图和录屏隐藏。", "This window could not be excluded from screenshots and recordings.").into()),
+            None => desired.then(|| qiyu::tr!("当前窗口无法应用截图和录屏隐藏。", "This window could not be excluded from screenshots and recordings.").into()),
         };
         let applied = desired && error.is_none();
         if was_enabled != applied {
@@ -201,7 +201,7 @@ impl Shell {
         let failed = error.is_some();
         if failed {
             if was_enabled && !app.settings_open {
-                app.say(jarvis::tr!("截图和录屏隐藏未生效", "Could not exclude Jarvis from screen capture"));
+                app.say(qiyu::tr!("截图和录屏隐藏未生效", "Could not exclude Qiyu from screen capture"));
             }
             app.capture_exclusion_error = error;
         }
@@ -209,7 +209,7 @@ impl Shell {
     }
 
     #[cfg(all(windows, feature = "sdk-material"))]
-    fn restore_capture_preference(app: &mut App, window: Option<&mut jarvis::native::Window>) {
+    fn restore_capture_preference(app: &mut App, window: Option<&mut qiyu::native::Window>) {
         app.material_capture_forced = false;
         if let Some(window) = window {
             window.restore_capture_exclusion(app.settings.exclude_from_capture);
@@ -219,7 +219,7 @@ impl Shell {
 
     #[cfg(all(windows, feature = "sdk-js", feature = "sdk-material"))]
     fn reconcile_material(&mut self, ctx: &egui::Context, state: Option<&eframe::egui_wgpu::RenderState>) {
-        use jarvis::material::{Options, Runtime};
+        use qiyu::material::{Options, Runtime};
 
         if self.material_debug { return; }
         let spec = self.app.material_spec();
@@ -287,16 +287,16 @@ impl Shell {
         #[cfg(target_os = "macos")]
         let mac_window={
             use raw_window_handle::HasWindowHandle;
-            cc.window_handle().ok().and_then(|handle|jarvis_macos::window::NativeWindow::configure(handle.as_raw()))
+            cc.window_handle().ok().and_then(|handle|qiyu_macos::window::NativeWindow::configure(handle.as_raw()))
         };
         let running_compat=cc.wgpu_render_state.is_some();
-        jarvis::renderer::set_compat_dx12(cc.wgpu_render_state.as_ref().is_some_and(|state|state.adapter.get_info().backend==eframe::wgpu::Backend::Dx12));
+        qiyu::renderer::set_compat_dx12(cc.wgpu_render_state.as_ref().is_some_and(|state|state.adapter.get_info().backend==eframe::wgpu::Backend::Dx12));
         diagnostics::startup("加载本地配置");
         let mut app = App::new(&cc.egui_ctx, Options::default());
         #[cfg(all(windows, feature = "sdk-material"))]
-        let material_debug = jarvis::material::debug_requested();
+        let material_debug = qiyu::material::debug_requested();
         app.render_compat_running=running_compat;
-        #[cfg(feature="record")] let quota_demo=std::env::var("JARVIS_QUOTA_DEMO").is_ok();
+        #[cfg(feature="record")] let quota_demo=std::env::var("QIYU_QUOTA_DEMO").is_ok();
         #[cfg(not(feature="record"))] let quota_demo=false;
         diagnostics::startup("迁移配置");
         if !quota_demo{app.migrate_merged_switches();}
@@ -304,17 +304,17 @@ impl Shell {
         if std::env::args().any(|arg|arg=="--settings"){app.open_settings();}
         if std::env::args().any(|arg|arg=="--calendar"){app.open_calendar(None);}
         #[cfg(feature="record")]
-        if std::env::var("JARVIS_MAIL_DEMO").is_ok(){app.mail_demo();}
+        if std::env::var("QIYU_MAIL_DEMO").is_ok(){app.mail_demo();}
         #[cfg(feature="record")]
-        if std::env::var("JARVIS_CAL_DEMO").is_ok(){app.calendar_demo();}
+        if std::env::var("QIYU_CAL_DEMO").is_ok(){app.calendar_demo();}
         #[cfg(feature="record")]
-        if let Ok(mode)=std::env::var("JARVIS_QUOTA_DEMO"){app.quota_demo(&mode);}
+        if let Ok(mode)=std::env::var("QIYU_QUOTA_DEMO"){app.quota_demo(&mode);}
         diagnostics::startup("初始化媒体和托盘");
         let media = smtc::shared();
         let media_enabled=smtc::spawn_poller(media.clone(),cc.egui_ctx.clone());
         media_enabled.store(app.settings.visible_pages[0],std::sync::atomic::Ordering::Relaxed);
         #[cfg(windows)]
-        let tray = if profiling_island(){None}else{app.start_tray(jarvis::tray::State {
+        let tray = if profiling_island(){None}else{app.start_tray(qiyu::tray::State {
             pet: app.settings.pet,
             minimal: app.settings.minimal,
         })};
@@ -322,20 +322,20 @@ impl Shell {
         #[cfg(windows)]
         app.start_plugin_notices(&cc.egui_ctx);
         #[cfg(windows)]
-        let incoming=if app.settings.read_notifications {match jarvis::system::connect_with_settings(cc.egui_ctx.clone(),&app.settings){Ok(rx)=>Some(rx),Err(e)=>{app.listener_status=jarvis::tr!("Windows 无法读取通知：{}", "Could not read Windows notifications: {}";e.code());None}}}else{None};
+        let incoming=if app.settings.read_notifications {match qiyu::system::connect_with_settings(cc.egui_ctx.clone(),&app.settings){Ok(rx)=>Some(rx),Err(e)=>{app.listener_status=qiyu::tr!("Windows 无法读取通知：{}", "Could not read Windows notifications: {}";e.code());None}}}else{None};
         // 音频、网络与输入法查询由后台完成，避免首帧等待系统服务。
         diagnostics::startup("创建后台采样与窗口");
         let initial_input=None;
-        #[cfg(windows)] let system_state=jarvis::system::Snapshot::default();
-        #[cfg(windows)] let system_rx=jarvis::system::observe(cc.egui_ctx.clone(),system_state.clone(),initial_input);
+        #[cfg(windows)] let system_state=qiyu::system::Snapshot::default();
+        #[cfg(windows)] let system_rx=qiyu::system::observe(cc.egui_ctx.clone(),system_state.clone(),initial_input);
         // 岛体大小只作用于主窗口，在首帧之前生效，避免启动时先按 100% 闪一下。
         // 该缩放会按真实物理像素重新栅格化文字和矢量，Mac 与 Windows 共用。
         eframe::set_root_viewport_scale(app.settings.island_scale());
         #[cfg(windows)]
         let native = {
-            let mut window = jarvis::native::Window::new(cc);
+            let mut window = qiyu::native::Window::new(cc);
             #[cfg(feature = "sdk-material")]
-            let material_window = window.as_ref().and_then(jarvis::native::Window::material_window).is_some();
+            let material_window = window.as_ref().and_then(qiyu::native::Window::material_window).is_some();
             #[cfg(not(feature = "sdk-material"))]
             let material_window = false;
             if !material_window {
@@ -347,23 +347,23 @@ impl Shell {
             window
         };
         #[cfg(all(windows, feature = "sdk-material"))]
-        if let Some(error) = jarvis::material::take_startup_failure() {
+        if let Some(error) = qiyu::material::take_startup_failure() {
             #[cfg(feature = "sdk-js")]
             if !material_debug {
                 persist_material_failure(&mut app);
             }
             app.alert("材质加载失败", error, 0, false);
-        } else if jarvis::material::falling_back() {
-            app.say(jarvis::tr!("材质加载失败，已恢复普通绘制", "Material failed to load. Standard rendering restored."));
+        } else if qiyu::material::falling_back() {
+            app.say(qiyu::tr!("材质加载失败，已恢复普通绘制", "Material failed to load. Standard rendering restored."));
         } else {
             #[cfg(feature = "sdk-js")]
             if !material_debug
                 && app.settings.render_compat
                 && app.material_spec().is_some()
-                && native.as_ref().and_then(jarvis::native::Window::material_window).is_none()
+                && native.as_ref().and_then(qiyu::native::Window::material_window).is_none()
             {
-                let error = jarvis::tr!("无法使用 Direct3D 12 透明交换链，已恢复普通绘制", "Direct3D 12 transparency is unavailable. Standard rendering restored.");
-                jarvis::material::Runtime::report_failure(error);
+                let error = qiyu::tr!("无法使用 Direct3D 12 透明交换链，已恢复普通绘制", "Direct3D 12 transparency is unavailable. Standard rendering restored.");
+                qiyu::material::Runtime::report_failure(error);
                 persist_material_failure(&mut app);
                 app.alert("材质加载失败", error, 0, false);
             }
@@ -373,7 +373,7 @@ impl Shell {
             .filter(|window| material_debug && window.material_window().is_some())
             .zip(cc.wgpu_render_state.as_ref())
             .and_then(|(_, state)| {
-                match jarvis::material::Runtime::debug(state) {
+                match qiyu::material::Runtime::debug(state) {
                     Ok(runtime) => Some(runtime),
                     Err(error) => {
                         disable_material(&mut app, &cc.egui_ctx, error, false);
@@ -386,7 +386,7 @@ impl Shell {
         Self {
             app,
             t0: Instant::now(),
-            interaction_interval: jarvis::display_layout::DEFAULT_INTERACTION_INTERVAL,
+            interaction_interval: qiyu::display_layout::DEFAULT_INTERACTION_INTERVAL,
             #[cfg(windows)]
             frame_at: Instant::now(),
             #[cfg(windows)]
@@ -401,7 +401,7 @@ impl Shell {
             seek_rx: None,
             media_platform:None,
             music_volume_rx:None,
-            _resource_monitor:jarvis::resources::Monitor::start(jarvis::model::config_dir().join("diagnostics")),
+            _resource_monitor:qiyu::resources::Monitor::start(qiyu::model::config_dir().join("diagnostics")),
             resource_at:PollClock::default(),
             #[cfg(windows)]
             renderer_watch:RendererWatch::new(),
@@ -418,7 +418,7 @@ impl Shell {
             placement_scale: 0.0,
             placed_bounds:None,
             #[cfg(windows)] horizontal_width:app::WIN_W,
-            placement_key: (String::new(), 0, jarvis::model::Dock::Top, true, (0, 0)),
+            placement_key: (String::new(), 0, qiyu::model::Dock::Top, true, (0, 0)),
             #[cfg(windows)]
             oled_shift: (0, 0),
             #[cfg(target_os = "macos")]
@@ -433,8 +433,8 @@ impl Shell {
             #[cfg(windows)] system_ready:false,
             #[cfg(windows)] system_rx,
             fullscreen:None,
-            input_state:jarvis::input::Monitor::new(initial_input),
-            #[cfg(windows)] input_keys:jarvis::input::Shortcuts::start(),
+            input_state:qiyu::input::Monitor::new(initial_input),
+            #[cfg(windows)] input_keys:qiyu::input::Shortcuts::start(),
             #[cfg(windows)] incoming,
             #[cfg(windows)] messengers:Default::default(),
             #[cfg(windows)] unread_at:PollClock::default(),
@@ -464,7 +464,7 @@ impl Shell {
             bt_rx: {
                 let (tx,rx)=std::sync::mpsc::channel();
                 std::thread::spawn(move||loop{
-                    if tx.send(jarvis::bt::macos_snapshot()).is_err(){break;}
+                    if tx.send(qiyu::bt::macos_snapshot()).is_err(){break;}
                     std::thread::sleep(Duration::from_secs(10));
                 });
                 Some(rx)
@@ -480,16 +480,16 @@ impl Shell {
             cal: None,
             cal_sig: None,
             clipboard_watch: None,
-            quota: jarvis::quota::Service::start(), quota_sig: None, quota_at: PollClock::default(),
+            quota: qiyu::quota::Service::start(), quota_sig: None, quota_at: PollClock::default(),
             #[cfg(target_os = "macos")]
-            mac_chat_notifications: jarvis_macos::notification::MacChatProvider::new(),
+            mac_chat_notifications: qiyu_macos::notification::MacChatProvider::new(),
             notification_at: PollClock::default(),
         }
     }
 
     #[cfg(windows)]
     fn poll_tray(&mut self) {
-        use jarvis::tray::{self, Event};
+        use qiyu::tray::{self, Event};
         let events = self.tray.as_ref().map(|t| t.poll()).unwrap_or_default();
         for e in events {
             match e {
@@ -497,11 +497,11 @@ impl Shell {
                 Event::OpenCalendar=>self.app.open_calendar(None),
                 Event::TogglePet => {
                     self.app.set_pet(!self.app.settings.pet);
-                    self.app.say(if self.app.settings.pet { jarvis::tr!("吉祥物已打开", "Mascot enabled") } else { jarvis::tr!("吉祥物已关闭", "Mascot disabled") });
+                    self.app.say(if self.app.settings.pet { qiyu::tr!("吉祥物已打开", "Mascot enabled") } else { qiyu::tr!("吉祥物已关闭", "Mascot disabled") });
                 }
                 Event::ToggleMinimal => {
                     self.app.set_minimal(!self.app.settings.minimal);
-                    self.app.say(if self.app.settings.minimal { jarvis::tr!("极简刘海已打开", "Minimal notch enabled") } else { jarvis::tr!("极简刘海已关闭", "Minimal notch disabled") });
+                    self.app.say(if self.app.settings.minimal { qiyu::tr!("极简刘海已打开", "Minimal notch enabled") } else { qiyu::tr!("极简刘海已关闭", "Minimal notch disabled") });
                 }
                 Event::SetAutostart(on) => self.set_autostart(on),
             }
@@ -513,9 +513,9 @@ impl Shell {
 
     #[cfg(windows)]
     fn set_autostart(&mut self, on: bool) {
-        use jarvis::model::AutostartState;
-        let result = jarvis::tray::set_autostart(on);
-        let status = jarvis::tray::autostart_status();
+        use qiyu::model::AutostartState;
+        let result = qiyu::tray::set_autostart(on);
+        let status = qiyu::tray::autostart_status();
         self.autostart = (status, PollClock::now());
         if let Err(error) = result {
             self.app.say(error);
@@ -524,14 +524,14 @@ impl Shell {
         let message = match (on, status) {
             (true, AutostartState::DisabledBySystem) => {
                 if open_path(std::path::Path::new("ms-settings:startupapps")).is_ok() {
-                    jarvis::tr!("请在 Windows「启动应用」中启用贾维斯", "Enable Jarvis in Windows Startup apps")
+                    qiyu::tr!("请在 Windows「启动应用」中启用栖屿", "Enable Qiyu in Windows Startup apps")
                 } else {
-                    jarvis::tr!("请在任务管理器的「启动应用」中启用贾维斯", "Enable Jarvis in Task Manager's Startup apps")
+                    qiyu::tr!("请在任务管理器的「启动应用」中启用栖屿", "Enable Qiyu in Task Manager's Startup apps")
                 }
             }
-            (true, AutostartState::On) => jarvis::tr!("已设为开机启动", "Starts with Windows"),
-            (false, AutostartState::Off) => jarvis::tr!("已取消开机启动", "Launch at startup disabled"),
-            _ => jarvis::tr!("无法确认开机启动状态", "Could not verify startup status"),
+            (true, AutostartState::On) => qiyu::tr!("已设为开机启动", "Starts with Windows"),
+            (false, AutostartState::Off) => qiyu::tr!("已取消开机启动", "Launch at startup disabled"),
+            _ => qiyu::tr!("无法确认开机启动状态", "Could not verify startup status"),
         };
         self.app.say(message);
     }
@@ -550,7 +550,7 @@ impl Shell {
         if let Some((source,rx))=&self.music_volume_rx {
             if let Ok(success)=rx.try_recv() {
                 if !success && self.media.lock().is_ok_and(|media|media.source==*source) {
-                    self.app.say(jarvis::tr!("音乐应用音量暂不可调，请稍后重试", "Music app volume is unavailable. Try again shortly."));
+                    self.app.say(qiyu::tr!("音乐应用音量暂不可调，请稍后重试", "Music app volume is unavailable. Try again shortly."));
                 }
                 self.music_volume_rx=None;
             }
@@ -559,8 +559,8 @@ impl Shell {
         // 电量变化很慢，每 5 秒读一次就够
         if self.sys.2.ready(Duration::from_secs(5)) {
             let (b, c) = read_power();
-            if self.app.settings.show_battery && self.sys.0.is_some() && self.sys.1!=c && self.app.settings.system_hud {self.app.alert(if c {"电源已连接"}else{"已切换电池供电"},b.map(|v|jarvis::tr!("当前电量 {v}%", "Battery {v}%";)).unwrap_or_else(||jarvis::tr!("桌面电源状态已更新", "Power status changed").into()),5,false);}
-            if self.app.settings.show_battery && b.is_some_and(|v|v<=20) && !c && self.sys.0.is_some_and(|v|v>20) {self.app.alert("电量偏低",jarvis::tr!("剩余 {}% · 请连接电源", "{}% left · Connect to power";b.unwrap()),5,true);}
+            if self.app.settings.show_battery && self.sys.0.is_some() && self.sys.1!=c && self.app.settings.system_hud {self.app.alert(if c {"电源已连接"}else{"已切换电池供电"},b.map(|v|qiyu::tr!("当前电量 {v}%", "Battery {v}%";)).unwrap_or_else(||qiyu::tr!("桌面电源状态已更新", "Power status changed").into()),5,false);}
+            if self.app.settings.show_battery && b.is_some_and(|v|v<=20) && !c && self.sys.0.is_some_and(|v|v>20) {self.app.alert("电量偏低",qiyu::tr!("剩余 {}% · 请连接电源", "{}% left · Connect to power";b.unwrap()),5,true);}
             self.sys = (b, c, PollClock::now());
         }
         let ppp = ctx.pixels_per_point();
@@ -598,7 +598,7 @@ impl Shell {
         #[cfg(not(windows))]
         let (backdrop,glass_blur)=(None,false);
         #[cfg(windows)]
-        let screen_locked=jarvis::system::screen_locked();
+        let screen_locked=qiyu::system::screen_locked();
         #[cfg(not(windows))]
         let screen_locked=false;
         Env {
@@ -631,7 +631,7 @@ impl Shell {
                 #[cfg(not(windows))] {false}
             },
             idle_seconds: {
-                #[cfg(windows)] {Some(jarvis::system::idle_seconds())}
+                #[cfg(windows)] {Some(qiyu::system::idle_seconds())}
                 #[cfg(not(windows))] {None}
             },
             screen_locked,
@@ -672,7 +672,7 @@ impl Shell {
             #[cfg(all(windows, feature = "sdk-material"))]
             material_active: self.material.is_some() && self.placed && !self.hidden && !screen_locked,
             #[cfg(all(windows, feature = "sdk-material"))]
-            material_appearance: self.material.as_ref().map_or_else(Default::default, jarvis::material::Runtime::appearance),
+            material_appearance: self.material.as_ref().map_or_else(Default::default, qiyu::material::Runtime::appearance),
         }
     }
 }
@@ -688,7 +688,7 @@ impl eframe::App for Shell {
         input.predicted_dt=self.interaction_interval.as_secs_f32();
         if self.native.is_none() {return;}
         let size=if self.app.settings.dock.is_side() {
-            egui::vec2(jarvis::side_dock::SIDE_W,jarvis::side_dock::SIDE_H)
+            egui::vec2(qiyu::side_dock::SIDE_W,qiyu::side_dock::SIDE_H)
         } else {
             let width = self.next_horizontal_width(ctx.pixels_per_point());
             if self.horizontal_width != width {
@@ -706,27 +706,27 @@ impl eframe::App for Shell {
         self.reconcile_material(ctx, _frame.wgpu_render_state());
         #[cfg(windows)]
         self.app.poll_plugin_notices();
-        jarvis::resources::FRAMES.fetch_add(1,std::sync::atomic::Ordering::Relaxed);
+        qiyu::resources::FRAMES.fetch_add(1,std::sync::atomic::Ordering::Relaxed);
         let frame_start=Instant::now();
         let mut marks:Vec<(&str,Duration)>=Vec::with_capacity(10);
         macro_rules! mark {($name:expr)=>{marks.push(($name,frame_start.elapsed()));}}
         if self.resource_at.ready(Duration::from_secs(30)){
             let (count,bytes)={let textures=ctx.tex_manager();let textures=textures.read();(textures.num_allocated(),textures.allocated().map(|(_,info)|info.bytes_used()).sum())};
-            jarvis::resources::TEXTURES.store(count,std::sync::atomic::Ordering::Relaxed);
-            jarvis::resources::TEXTURE_BYTES.store(bytes,std::sync::atomic::Ordering::Relaxed);
-            jarvis::resources::GALLEYS.store(ctx.fonts(|fonts|fonts.num_galleys_in_cache()),std::sync::atomic::Ordering::Relaxed);
+            qiyu::resources::TEXTURES.store(count,std::sync::atomic::Ordering::Relaxed);
+            qiyu::resources::TEXTURE_BYTES.store(bytes,std::sync::atomic::Ordering::Relaxed);
+            qiyu::resources::GALLEYS.store(ctx.fonts(|fonts|fonts.num_galleys_in_cache()),std::sync::atomic::Ordering::Relaxed);
             if let Some(report)=_frame.wgpu_render_state().and_then(|state|state.device.generate_allocator_report()) {
                 let values=[report.total_allocated_bytes as usize,report.total_reserved_bytes as usize,report.allocations.len(),report.blocks.len()];
-                for (slot,value) in jarvis::resources::GPU_ALLOCATOR.iter().zip(values) {slot.store(value,std::sync::atomic::Ordering::Relaxed);}
+                for (slot,value) in qiyu::resources::GPU_ALLOCATOR.iter().zip(values) {slot.store(value,std::sync::atomic::Ordering::Relaxed);}
             }
             #[cfg(windows)]
             if let Some(usage)=_frame.wgpu_render_state().and_then(|state|dxgi_memory_usage(&state.adapter)) {
-                for (slot,value) in jarvis::resources::GPU_SEGMENTS.iter().zip(usage) {slot.store(value,std::sync::atomic::Ordering::Relaxed);}
+                for (slot,value) in qiyu::resources::GPU_SEGMENTS.iter().zip(usage) {slot.store(value,std::sync::atomic::Ordering::Relaxed);}
             }
             self.resource_at=PollClock::now();
         }
         let music_on=self.app.module_on(app::MUSIC_PAGE);
-        let guarded=jarvis::resources::GUARD.tripped();
+        let guarded=qiyu::resources::GUARD.tripped();
         #[cfg(windows)]
         if let Some(state)=_frame.wgpu_render_state() {
             if let Some(reason)=self.renderer_watch.check(state,guarded) {
@@ -737,7 +737,7 @@ impl eframe::App for Shell {
         if music_on && guarded && !self.guard_notified {
             // 资源保护熔断：停止音乐会话轮询（含封面、网易云日志）与歌词查询，保住用户电脑，重启后恢复。
             self.guard_notified=true;self.app.opts.fetch_lyrics=false;
-            self.app.alert("贾维斯已暂停音乐功能",jarvis::tr!("检测到资源占用异常，已暂停读取音乐信息和歌词。重启贾维斯即可恢复；诊断记录在数据目录的 diagnostics 文件夹。", "High resource usage detected. Restart Jarvis to resume music and lyrics. Details are in the diagnostics folder."),0,false);
+            self.app.alert("栖屿已暂停音乐功能",qiyu::tr!("检测到资源占用异常，已暂停读取音乐信息和歌词。重启栖屿即可恢复；诊断记录在数据目录的 diagnostics 文件夹。", "High resource usage detected. Restart Qiyu to resume music and lyrics. Details are in the diagnostics folder."),0,false);
         }
         self.media_enabled.store(music_on && !guarded,std::sync::atomic::Ordering::Relaxed);
         if !music_on {
@@ -761,7 +761,7 @@ impl eframe::App for Shell {
             smtc::prompt_macos_accessibility();
             self.app.alert(
                 "需要辅助功能权限",
-                "请在「系统设置 → 隐私与安全性 → 辅助功能」中允许贾维斯读取播放器界面，授权后重启贾维斯。系统媒体可用的播放器不受影响。",
+                "请在「系统设置 → 隐私与安全性 → 辅助功能」中允许栖屿读取播放器界面，授权后重启栖屿。系统媒体可用的播放器不受影响。",
                 10,
                 false,
             );
@@ -786,7 +786,7 @@ impl eframe::App for Shell {
         let display_changed=self.native.as_ref().is_some_and(|w|w.take_display_change());
         #[cfg(windows)]
         if display_changed {
-            jarvis::display_layout::invalidate_refresh_rates();
+            qiyu::display_layout::invalidate_refresh_rates();
             self.placement_at=PollClock::default();
         }
         #[cfg(windows)]
@@ -796,13 +796,13 @@ impl eframe::App for Shell {
         #[cfg(windows)]
         if refresh || self.placement_key.0!=placement_key.0 {
             self.placement_at=PollClock::now();
-            self.app.displays=jarvis::display_layout::connected();
+            self.app.displays=qiyu::display_layout::connected();
         }
         #[cfg(windows)]
-        let display=jarvis::display_layout::selected(&self.app.displays,&self.app.settings.display_id);
+        let display=qiyu::display_layout::selected(&self.app.displays,&self.app.settings.display_id);
         #[cfg(windows)]
         {
-            let period=display.map_or(jarvis::display_layout::DEFAULT_INTERACTION_INTERVAL,|d|d.interaction_interval());
+            let period=display.map_or(qiyu::display_layout::DEFAULT_INTERACTION_INTERVAL,|d|d.interaction_interval());
             let capture_start=_frame.interactive_frame_start;
             let previous_capture=std::mem::replace(&mut self.had_interactive_capture,capture_start.is_some());
             // 截图回包立即交付；换屏后从新屏幕的第一帧开始计时。
@@ -823,7 +823,7 @@ impl eframe::App for Shell {
         #[cfg(windows)]
         let bounds=display.map(|d|d.dock_bounds(self.app.settings.dock,self.app.settings.avoids_top_bar()));
         #[cfg(windows)]
-        if self.app.settings.dock==jarvis::model::Dock::Bottom && display.is_some_and(|d|d.auto_bottom!=0) && !self.hidden {
+        if self.app.settings.dock==qiyu::model::Dock::Bottom && display.is_some_and(|d|d.auto_bottom!=0) && !self.hidden {
             ctx.request_repaint_after(Duration::from_millis(32));
         }
         #[cfg(windows)]
@@ -849,7 +849,7 @@ impl eframe::App for Shell {
         {
             let refresh=self.placement_at.ready(Duration::from_secs(1));
             if refresh || self.app.displays.is_empty() {
-                self.app.displays=jarvis::display_layout::connected();
+                self.app.displays=qiyu::display_layout::connected();
                 self.placement_at=PollClock::now();
             }
             let offset=self.app.placement_offset();
@@ -857,20 +857,20 @@ impl eframe::App for Shell {
             let placement_key=(self.app.settings.display_id.clone(),(offset*10000.0).round() as i32,
                 self.app.settings.dock,self.app.settings.avoids_top_bar(),
                 (self.mac_window_size.x.round() as i32,self.mac_window_size.y.round() as i32));
-            let display=jarvis::display_layout::selected(&self.app.displays,&self.app.settings.display_id);
+            let display=qiyu::display_layout::selected(&self.app.displays,&self.app.settings.display_id);
             let bounds=display.map(|d|d.dock_bounds(self.app.settings.dock,self.app.settings.avoids_top_bar()));
             if !self.placed || refresh || self.placement_key!=placement_key || self.placed_bounds!=bounds {
                 if let Some(bounds)=bounds {
                     let desired=self.mac_window_size;
                     let origin=if self.app.settings.dock.is_side() {
-                        jarvis::display_layout::side_origin(bounds,self.app.settings.dock,
-                            (jarvis::side_dock::SIDE_W,jarvis::side_dock::SIDE_H),jarvis::side_dock::SIDE_HALF_EXTENT,ui_scale,offset)
+                        qiyu::display_layout::side_origin(bounds,self.app.settings.dock,
+                            (qiyu::side_dock::SIDE_W,qiyu::side_dock::SIDE_H),qiyu::side_dock::SIDE_HALF_EXTENT,ui_scale,offset)
                     } else {
-                        jarvis::display_layout::horizontal_origin_for_width(bounds,self.app.settings.dock,
+                        qiyu::display_layout::horizontal_origin_for_width(bounds,self.app.settings.dock,
                             ui_scale,offset,app::WIN_W).map(|(panel_x,y)|{
                             let island_center=panel_x as f32+app::WIN_W*ui_scale/2.0;
                             let x=(island_center-desired.x/2.0).round() as i32;
-                            let y=if self.app.settings.dock==jarvis::model::Dock::Bottom {
+                            let y=if self.app.settings.dock==qiyu::model::Dock::Bottom {
                                 bounds.bottom-desired.y.round() as i32
                             } else { y };
                             (x,y)
@@ -898,7 +898,7 @@ impl eframe::App for Shell {
             if self.app.settings.notifications
                 && (self.app.settings.wechat_notifications || self.app.settings.wecom_notifications || self.app.settings.feishu_notifications || self.app.settings.dingtalk_notifications)
             {
-                use jarvis_platform::notification::NotificationProvider;
+                use qiyu_platform::notification::NotificationProvider;
                 let events = self.mac_chat_notifications.drain().unwrap_or_default();
                 for event in events {
                     self.app.receive_platform_notification(event);
@@ -957,10 +957,10 @@ impl eframe::App for Shell {
                 self.system_ready=true;
                 self.fullscreen=observation.fullscreen;
             }
-            self.hidden=!self.app.dragging_position() && jarvis::display_layout::hide_for_fullscreen(self.app.settings.hide_fullscreen,self.fullscreen,jarvis::display_layout::selected(&self.app.displays,&self.app.settings.display_id).map(|d|d.bounds));
+            self.hidden=!self.app.dragging_position() && qiyu::display_layout::hide_for_fullscreen(self.app.settings.hide_fullscreen,self.fullscreen,qiyu::display_layout::selected(&self.app.displays,&self.app.settings.display_id).map(|d|d.bounds));
             // 毛玻璃：在岛体左右两侧和画布底边（都在窗口区域之外）取样，估计岛背后的明暗。
             if self.app.effective_skin().is_glass() && !self.hidden {
-                let sampler=self.backdrop.get_or_insert_with(jarvis::backdrop::Sampler::start);
+                let sampler=self.backdrop.get_or_insert_with(qiyu::backdrop::Sampler::start);
                 let ppp=ctx.pixels_per_point();
                 if let Some(origin)=self.native.as_ref().and_then(|w|w.logical_origin(ppp)) {
                     let points=self.app.backdrop_points(self.horizontal_width);
@@ -972,7 +972,7 @@ impl eframe::App for Shell {
             mark!("系统状态与取样");
             let wireless_on=self.app.module_on(app::BLUETOOTH_PAGE);
             if self.app.settings.bluetooth_notifications || wireless_on {
-                if self.bt_rx.is_none() {self.bt_rx=Some(jarvis::bt::spawn(self.app.wireless_compat_store()));}
+                if self.bt_rx.is_none() {self.bt_rx=Some(qiyu::bt::spawn(self.app.wireless_compat_store()));}
             } else {
                 self.bt_rx=None;
                 self.bt.clear();
@@ -985,7 +985,7 @@ impl eframe::App for Shell {
             if wireless_on {
                 let service=self.receiver_rx.get_or_insert_with(||{
                     let ctx=ctx.clone();
-                    jarvis::bt::spawn_receivers(self.app.wireless_compat_store(),move||ctx.request_repaint())
+                    qiyu::bt::spawn_receivers(self.app.wireless_compat_store(),move||ctx.request_repaint())
                 });
                 while let Ok(found)=service.rx.try_recv(){self.receivers=found;}
             } else {
@@ -1003,9 +1003,9 @@ impl eframe::App for Shell {
             if let Some(rx)=&self.incoming {
                 rx.taskbar_settings(&self.app.settings);
                 while let Ok(event)=rx.try_recv(){match event {
-                    jarvis::system::Incoming::Revoked=>{self.app.settings.read_notifications=false;self.app.settings.save();},
-                    jarvis::system::Incoming::Status(s)=>self.app.listener_status=s,
-                    jarvis::system::Incoming::Message(a,id,b,target)=>{
+                    qiyu::system::Incoming::Revoked=>{self.app.settings.read_notifications=false;self.app.settings.save();},
+                    qiyu::system::Incoming::Status(s)=>self.app.listener_status=s,
+                    qiyu::system::Incoming::Message(a,id,b,target)=>{
                         if target.is_some_and(|target|self.messengers.track(target)==Err(OpenError::Exited)){continue;}
                         self.app.receive_notification_from(a,id,b,target.map(|target|target.unread));
                     }
@@ -1058,7 +1058,7 @@ impl eframe::App for Shell {
                     }
                     Err(std::sync::mpsc::TryRecvError::Disconnected)=>{
                         messenger::windows::trace(format!("唤起 {} 账号 {}：唤起线程异常结束，未返回结果",unread.source.name(),unread.pid));
-                        self.tray_opening=None;self.app.messenger_unavailable(jarvis::tr!("{} 暂时无法响应，请重试", "{} is unavailable. Try again.";unread.source.name()));
+                        self.tray_opening=None;self.app.messenger_unavailable(qiyu::tr!("{} 暂时无法响应，请重试", "{} is unavailable. Try again.";unread.source.name()));
                     }
                     Err(std::sync::mpsc::TryRecvError::Empty)=>{}
                 }
@@ -1069,7 +1069,7 @@ impl eframe::App for Shell {
                     self.opening_messenger=None;
                     if !self.confirm_messenger_open(unread){
                         messenger::windows::trace(format!("唤起 {} 账号 {}：等待原窗口到前台超时（前台是 {}）",unread.source.name(),unread.pid,messenger::windows::describe_foreground()));
-                        self.app.messenger_unavailable(jarvis::tr!("{}尚未切到前台，可点图标重试", "{} did not come to the foreground. Click the icon to retry.";unread.source.name()));
+                        self.app.messenger_unavailable(qiyu::tr!("{}尚未切到前台，可点图标重试", "{} did not come to the foreground. Click the icon to retry.";unread.source.name()));
                     }
                 }
             }
@@ -1094,7 +1094,7 @@ impl eframe::App for Shell {
             let (mail_enabled,mail_interval)=(self.app.mail_active(),self.app.settings.mail_interval);
             if !self.mail_sig.as_ref().is_some_and(|known|(known.0,known.1)==(mail_enabled,mail_interval) && known.2.as_slice()==self.app.mail_accounts()){
                 let sig=(mail_enabled,mail_interval,self.app.mail_accounts().to_vec());
-                let accounts:&[jarvis::mail::Account]=if sig.0{ &sig.2 }else{ &[] };
+                let accounts:&[qiyu::mail::Account]=if sig.0{ &sig.2 }else{ &[] };
                 mail.sync(accounts,sig.1);
                 self.mail_sig=Some(sig);
             }
@@ -1103,7 +1103,7 @@ impl eframe::App for Shell {
         // 日程连接或自动同步开关变化时下发给工作线程。
         // 录制/截图演示用的是假账号，别让真服务去连（会立刻失败、把状态改成红色）。
         #[cfg(feature="record")]
-        let cal_demo=std::env::var("JARVIS_CAL_DEMO").is_ok();
+        let cal_demo=std::env::var("QIYU_CAL_DEMO").is_ok();
         #[cfg(not(feature="record"))]
         let cal_demo=false;
         if let Some(service)=&self.cal {
@@ -1116,7 +1116,7 @@ impl eframe::App for Shell {
             }
             while let Some(ev)=service.try_recv(){self.app.calendar_event(ev);}
         }
-        #[cfg(feature="record")] let quota_demo=std::env::var("JARVIS_QUOTA_DEMO").is_ok();
+        #[cfg(feature="record")] let quota_demo=std::env::var("QIYU_QUOTA_DEMO").is_ok();
         #[cfg(not(feature="record"))] let quota_demo=false;
         if !quota_demo {
             let (active,config)=(self.app.quota_active(),self.app.quota_config());
@@ -1144,11 +1144,11 @@ impl eframe::App for Shell {
                 #[cfg(all(not(windows),not(target_os = "macos")))]
                 let width = app::WIN_W;
                 #[cfg(windows)]
-                let size=if self.app.settings.dock.is_side() {egui::vec2(jarvis::side_dock::SIDE_W,jarvis::side_dock::SIDE_H)} else {egui::vec2(width,app::WIN_H)};
+                let size=if self.app.settings.dock.is_side() {egui::vec2(qiyu::side_dock::SIDE_W,qiyu::side_dock::SIDE_H)} else {egui::vec2(width,app::WIN_H)};
                 #[cfg(target_os = "macos")]
-                let size=if self.app.settings.dock.is_side() {egui::vec2(jarvis::side_dock::SIDE_W,jarvis::side_dock::SIDE_H)} else {egui::vec2(app::WIN_W,app::WIN_H)};
+                let size=if self.app.settings.dock.is_side() {egui::vec2(qiyu::side_dock::SIDE_W,qiyu::side_dock::SIDE_H)} else {egui::vec2(app::WIN_W,app::WIN_H)};
                 #[cfg(all(not(windows),not(target_os = "macos")))]
-                let size=if self.app.settings.dock.is_side() {egui::vec2(jarvis::side_dock::SIDE_W,jarvis::side_dock::SIDE_H)} else {egui::vec2(width,app::WIN_H)};
+                let size=if self.app.settings.dock.is_side() {egui::vec2(qiyu::side_dock::SIDE_W,qiyu::side_dock::SIDE_H)} else {egui::vec2(width,app::WIN_H)};
                 let win = egui::Rect::from_min_size(ui.max_rect().min,size);
                 let mut draw = || self.app.frame(ui, win, &env);
                 #[cfg(all(windows, feature = "sdk-material"))]
@@ -1163,7 +1163,7 @@ impl eframe::App for Shell {
         {
             let ui_scale=self.app.settings.island_scale();
             let desired=if self.app.settings.dock.is_side() {
-                egui::vec2(jarvis::side_dock::SIDE_W,jarvis::side_dock::SIDE_H)*ui_scale
+                egui::vec2(qiyu::side_dock::SIDE_W,qiyu::side_dock::SIDE_H)*ui_scale
             } else {
                 egui::vec2(app::WIN_W,app::WIN_H)*ui_scale
             };
@@ -1227,13 +1227,13 @@ impl eframe::App for Shell {
             let hovering=env.cursor.is_some_and(|p|out.hit.contains(p)||out.notice_hit.is_some_and(|r|r.contains(p)));
             let shift=if !self.app.settings.oled_shift {(0,0)}
                 else if !self.hidden && !hovering && self.app.oled_shift_idle(ctx) {
-                    ctx.request_repaint_after(jarvis::oled_shift::until_next_step(self.t0.elapsed()));
-                    let target=jarvis::oled_shift::shift(true,self.app.settings.dock,self.t0.elapsed());
-                    jarvis::oled_shift::toward(self.oled_shift,target)
+                    ctx.request_repaint_after(qiyu::oled_shift::until_next_step(self.t0.elapsed()));
+                    let target=qiyu::oled_shift::shift(true,self.app.settings.dock,self.t0.elapsed());
+                    qiyu::oled_shift::toward(self.oled_shift,target)
                 } else {self.oled_shift};
             if shift!=self.oled_shift {
                 self.oled_shift=shift;
-                let display=jarvis::display_layout::selected(&self.app.displays,&self.app.settings.display_id);
+                let display=qiyu::display_layout::selected(&self.app.displays,&self.app.settings.display_id);
                 if display.is_some_and(|d|self.native.as_mut().is_some_and(|w|w.place_on_display(ctx.pixels_per_point(),d.dock_bounds(self.app.settings.dock,self.app.settings.avoids_top_bar()),self.app.placement_offset(),self.app.settings.dock,shift,self.horizontal_width))) {
                     self.placement_key.4=shift;
                 }
@@ -1285,7 +1285,7 @@ impl eframe::App for Shell {
                     let wait=if capture_transition {
                         transition_readback_wait(self.readback_at,now,self.interaction_interval,visual_interval,
                             other_input || retry_full || startup_capture.is_some() || !interactive_transition)
-                    } else {jarvis::layered::readback_delay(self.readback_at,now,interactive,out.repaint_after)};
+                    } else {qiyu::layered::readback_delay(self.readback_at,now,interactive,out.repaint_after)};
                     match wait {
                         None=>{
                             self.readback_at=Some(now);
@@ -1294,7 +1294,7 @@ impl eframe::App for Shell {
                             } else if capture_transition && self.app.render_compat_running {
                                 let region = native.layered_readback_surface().filter(|_| !retry_full).and_then(|surface| {
                                     self.layered_capture_bounds = self.layered_capture_bounds.union(ctx.paint_bounds()).union(out.region);
-                                    jarvis::layered::readback_region(surface, self.layered_capture_bounds, ctx.pixels_per_point())
+                                    qiyu::layered::readback_region(surface, self.layered_capture_bounds, ctx.pixels_per_point())
                                 });
                                 egui::UserData::new(eframe::InteractiveCapture {
                                     // 已取的帧在下个刷新周期交付，低频内容的取帧间隔单独控制。
@@ -1320,7 +1320,7 @@ impl eframe::App for Shell {
                 } else {
                     out.click_hit_radius
                 };
-                jarvis_windows::hit_map::set_round_hit_radius(radius);
+                qiyu_windows::hit_map::set_round_hit_radius(radius);
             }
             let glass=if self.hidden {None}else{out.glass.as_deref()};
             #[cfg(all(windows, feature = "sdk-material"))]
@@ -1341,7 +1341,7 @@ impl eframe::App for Shell {
                 ctx.request_repaint_after(wait);
             }
             let pill_hover=(!self.hidden && out.resident_clip.is_some()
-                && self.app.settings.island_shape==jarvis::model::IslandShape::Pill).then_some(out.hit);
+                && self.app.settings.island_shape==qiyu::model::IslandShape::Pill).then_some(out.hit);
             let outside_hover_cursor=env.desktop_cursor.filter(|_| !self.hidden && out.watch_outside_hover);
             let hover_start=Instant::now();
             native.watch_outside_hover(pill_hover,outside_hover_cursor,ppp,self.app.settings.dock);
@@ -1350,9 +1350,9 @@ impl eframe::App for Shell {
             window_timings=Some((timings,hover_start-repaint_start,now-hover_start));
             _frame.root_window_offset=native.paint_offset();
             native.set_page_scroll_area(out.page_scroll_area.filter(|_|!self.hidden && out.expanded),ppp);
-            if !self.hidden && self.app.settings.dock==jarvis::model::Dock::Top {
+            if !self.hidden && self.app.settings.dock==qiyu::model::Dock::Top {
                 let on_top=self.app.settings.avoid_top_bar && self.app.settings.top_bar_on_top;
-                if let Some(display)=jarvis::display_layout::selected(&self.app.displays,&self.app.settings.display_id)
+                if let Some(display)=qiyu::display_layout::selected(&self.app.displays,&self.app.settings.display_id)
                     .filter(|_|on_top || out.top_bar_notice.is_some()) {
                     let notice=out.top_bar_notice.filter(|_|!on_top).map(|rect|(rect,ppp));
                     native.keep_above_top_bar(display.bounds,notice);
@@ -1393,22 +1393,22 @@ impl eframe::App for Shell {
                             }
                         }
                     }
-                    let message=if source.eq_ignore_ascii_case("cloudmusic.exe"){jarvis::tr!("网易云暂未适配进度跳转，请在客户端调整", "Seek in the NetEase Cloud Music app")}
-                        else if source.eq_ignore_ascii_case("bodian_pc.exe"){jarvis::tr!("波点音乐暂未适配进度跳转，请在客户端调整", "Seek in the BoDian Music app")}
-                        else if source.eq_ignore_ascii_case("kwmusic.exe"){jarvis::tr!("酷我音乐暂未适配进度跳转，请在客户端调整", "Seek in the Kuwo Music app")}
-                        else{jarvis::tr!("播放器未完成跳转，请打开客户端后重试", "Could not seek. Open your music app and try again.")};
+                    let message=if source.eq_ignore_ascii_case("cloudmusic.exe"){qiyu::tr!("网易云暂未适配进度跳转，请在客户端调整", "Seek in the NetEase Cloud Music app")}
+                        else if source.eq_ignore_ascii_case("bodian_pc.exe"){qiyu::tr!("波点音乐暂未适配进度跳转，请在客户端调整", "Seek in the BoDian Music app")}
+                        else if source.eq_ignore_ascii_case("kwmusic.exe"){qiyu::tr!("酷我音乐暂未适配进度跳转，请在客户端调整", "Seek in the Kuwo Music app")}
+                        else{qiyu::tr!("播放器未完成跳转，请打开客户端后重试", "Could not seek. Open your music app and try again.")};
                     if self.media_platform.is_none(){self.media_platform=smtc::PlatformMedia::start(self.media.clone(),ctx.clone());}
-                    match self.media_platform.as_ref().ok_or(jarvis_platform::media::MediaControlError::Unavailable).and_then(|worker|worker.send(&source,t)){
-                        Ok(Some(rx))=>self.seek_rx=Some((message,rx)),Ok(None)=>{},Err(_)=>self.app.say(jarvis::tr!("播放器正在响应，请稍后重试", "The music app is busy. Try again shortly.")),
+                    match self.media_platform.as_ref().ok_or(qiyu_platform::media::MediaControlError::Unavailable).and_then(|worker|worker.send(&source,t)){
+                        Ok(Some(rx))=>self.seek_rx=Some((message,rx)),Ok(None)=>{},Err(_)=>self.app.say(qiyu::tr!("播放器正在响应，请稍后重试", "The music app is busy. Try again shortly.")),
                     }
                 }
                 Cmd::MusicVolume(command,source)=>{
                     if !self.app.module_on(app::MUSIC_PAGE) {continue;}
                     self.media_fast_until=Some(Instant::now()+Duration::from_secs(3));self.media_enabled.set_interval(smtc::POLL_FAST);
                     if self.media_platform.is_none(){self.media_platform=smtc::PlatformMedia::start(self.media.clone(),ctx.clone());}
-                    match self.media_platform.as_ref().ok_or(jarvis_platform::media::MediaControlError::Unavailable).and_then(|worker|worker.send(&source,command)){
+                    match self.media_platform.as_ref().ok_or(qiyu_platform::media::MediaControlError::Unavailable).and_then(|worker|worker.send(&source,command)){
                         Ok(Some(rx))=>self.music_volume_rx=Some((source,rx)),
-                        _=>self.app.say(jarvis::tr!("音乐应用音量暂不可调，请稍后重试", "Music app volume is unavailable. Try again shortly.")),
+                        _=>self.app.say(qiyu::tr!("音乐应用音量暂不可调，请稍后重试", "Music app volume is unavailable. Try again shortly.")),
                     }
                 }
                 #[cfg(windows)]
@@ -1441,17 +1441,17 @@ impl eframe::App for Shell {
                     }
                 }
                 Cmd::RestartApp=>{
-                    if !self.restart_app(){self.app.say(jarvis::tr!("无法重新启动贾维斯，请从托盘退出后手动打开", "Could not restart Jarvis. Quit from the tray and reopen it."));}
+                    if !self.restart_app(){self.app.say(qiyu::tr!("无法重新启动栖屿，请从托盘退出后手动打开", "Could not restart Qiyu. Quit from the tray and reopen it."));}
                 }
                 Cmd::Open(p) => {if let Err(e)=open_path(&p){self.app.say(e);}},
                 Cmd::OpenUrl(url)=>{
-                    if let Some(url)=jarvis::mail::web_url(&url) {
-                        if open_path(std::path::Path::new(&url)).is_err(){self.app.say(jarvis::tr!("无法打开默认浏览器，请检查默认应用设置", "Could not open the browser. Check the default apps."));}
+                    if let Some(url)=qiyu::mail::web_url(&url) {
+                        if open_path(std::path::Path::new(&url)).is_err(){self.app.say(qiyu::tr!("无法打开默认浏览器，请检查默认应用设置", "Could not open the browser. Check the default apps."));}
                     }
                 },
                 #[cfg(target_os = "macos")]
                 Cmd::OpenAccessibilitySettings=>{
-                    let _=jarvis::child_process::spawn(std::process::Command::new("/usr/bin/open")
+                    let _=qiyu::child_process::spawn(std::process::Command::new("/usr/bin/open")
                         .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"));
                 },
                 #[cfg(target_os = "macos")]
@@ -1473,7 +1473,7 @@ impl eframe::App for Shell {
                     {let _=bundle;_=name;}
                 },
                 Cmd::CalendarImport=>{
-                    #[cfg(windows)] match jarvis::system::pick_files_for(jarvis::tr!("选择要导入的日历文件（.ics）", "Choose calendar files to import (.ics)"),true){
+                    #[cfg(windows)] match qiyu::system::pick_files_for(qiyu::tr!("选择要导入的日历文件（.ics）", "Choose calendar files to import (.ics)"),true){
                         Ok(files)=>if !files.is_empty(){
                             let read:Vec<(String,String)>=files.iter().map(|path|{
                                 let name=path.file_name().map(|n|n.to_string_lossy().to_string()).unwrap_or_default();
@@ -1482,26 +1482,26 @@ impl eframe::App for Shell {
                             }).collect();
                             let note=self.app.import_ics(&read);self.app.say(note);
                         },
-                        Err(e)=>self.app.say(jarvis::tr!("无法选择文件：{}", "Could not select files: {}";e.code())),
+                        Err(e)=>self.app.say(qiyu::tr!("无法选择文件：{}", "Could not select files: {}";e.code())),
                     }
                 },
                 Cmd::AddFiles=>{
-                    #[cfg(windows)] match jarvis::system::pick_files(){Ok(files)=>if !files.is_empty(){self.app.on_drop(files);self.app.show_page(3);},Err(e)=>self.app.say(jarvis::tr!("无法选择文件：{}", "Could not select files: {}";e.code()))}
+                    #[cfg(windows)] match qiyu::system::pick_files(){Ok(files)=>if !files.is_empty(){self.app.on_drop(files);self.app.show_page(3);},Err(e)=>self.app.say(qiyu::tr!("无法选择文件：{}", "Could not select files: {}";e.code()))}
                 },
                 Cmd::DragFile(p)=>{
-                    #[cfg(windows)] if let Err(e)=jarvis::system::drag_file(&p){self.app.say(jarvis::tr!("无法拖出文件：{}", "Could not drag out the file: {}";e.code()));}
+                    #[cfg(windows)] if let Err(e)=qiyu::system::drag_file(&p){self.app.say(qiyu::tr!("无法拖出文件：{}", "Could not drag out the file: {}";e.code()));}
                     ctx.input_mut(|i| i.pointer=Default::default());
                 },
-                Cmd::DisconnectNotifications=>{#[cfg(windows)]{self.incoming=None;self.app.settings.read_notifications=false;self.app.settings.save();self.app.listener_status=jarvis::tr!("已断开，不再读取 Windows 通知", "Disconnected from Windows notifications").into();}},
-                Cmd::Reveal(p)=>{let _=jarvis::child_process::spawn(std::process::Command::new("explorer.exe").arg(format!("/select,{}",p.display())));},
+                Cmd::DisconnectNotifications=>{#[cfg(windows)]{self.incoming=None;self.app.settings.read_notifications=false;self.app.settings.save();self.app.listener_status=qiyu::tr!("已断开，不再读取 Windows 通知", "Disconnected from Windows notifications").into();}},
+                Cmd::Reveal(p)=>{let _=qiyu::child_process::spawn(std::process::Command::new("explorer.exe").arg(format!("/select,{}",p.display())));},
                 Cmd::QuotaChooseFile=>{
-                    #[cfg(windows)] match jarvis::system::pick_files_for(jarvis::tr!("选择 AI 账号的登录 JSON 文件", "Choose the AI account sign-in JSON file"),false){Ok(files)=>if let Some(path)=files.into_iter().next(){self.app.quota_set_source(path);},Err(_)=>self.app.say(jarvis::tr!("无法选择登录文件", "Could not select the sign-in file"))}
+                    #[cfg(windows)] match qiyu::system::pick_files_for(qiyu::tr!("选择 AI 账号的登录 JSON 文件", "Choose the AI account sign-in JSON file"),false){Ok(files)=>if let Some(path)=files.into_iter().next(){self.app.quota_set_source(path);},Err(_)=>self.app.say(qiyu::tr!("无法选择登录文件", "Could not select the sign-in file"))}
                 },
                 Cmd::QuotaRefresh=>{
                     if self.quota_at.ready(Duration::from_secs(15)) {
                         let (active,config)=(self.app.quota_active(),self.app.quota_config());let accounts:Vec<_>=config.accounts.iter().filter(|a|active && a.enabled).cloned().collect();
                         if self.quota.refresh(accounts.clone()){self.app.quota_pending(&accounts);self.quota_at=PollClock::now();}
-                    }else{self.app.say(jarvis::tr!("请稍后再刷新", "Try refreshing again shortly"));}
+                    }else{self.app.say(qiyu::tr!("请稍后再刷新", "Try refreshing again shortly"));}
                 },
                 Cmd::QuotaConnected=>{self.quota_sig=None;},
                 Cmd::SetAutostart(on)=>{
@@ -1509,24 +1509,24 @@ impl eframe::App for Shell {
                     #[cfg(not(windows))] let _=on;
                 },
                 Cmd::SetVolume(v)=>{
-                    #[cfg(windows)] jarvis::system::set_volume(v);
+                    #[cfg(windows)] qiyu::system::set_volume(v);
                     self.volume_quiet=PollClock::now();
                 },
                 Cmd::ToggleMute=>{
-                    #[cfg(windows)] jarvis::system::toggle_mute();
+                    #[cfg(windows)] qiyu::system::toggle_mute();
                     self.volume_quiet=PollClock::now();
                 },
-                Cmd::Copy(text)=>{ctx.copy_text(text);self.app.say(jarvis::tr!("已复制", "Copied"));},
+                Cmd::Copy(text)=>{ctx.copy_text(text);self.app.say(qiyu::tr!("已复制", "Copied"));},
                 Cmd::Notify(title,body,sound)=>{
                     #[cfg(windows)] {
-                        if sound==app::NotificationSound::Health {jarvis::tray::play_health_sound();}
+                        if sound==app::NotificationSound::Health {qiyu::tray::play_health_sound();}
                         if let Some(tray)=&self.tray {
                             tray.notify(App::notification_title(&title),App::notification_body(&title,&body).as_ref(),sound==app::NotificationSound::System);
                         }
                     }
                 },
                 cmd @ (Cmd::RequestNotifications|Cmd::RequestQqNotifications)=>{
-                    #[cfg(windows)] {self.app.settings.qq_only=matches!(cmd,Cmd::RequestQqNotifications);self.app.settings.read_notifications=true;self.app.settings.save();self.incoming=None;match jarvis::system::connect_with_settings(ctx.clone(),&self.app.settings){Ok(rx)=>{self.incoming=Some(rx);self.app.listener_status=jarvis::tr!("正在请求 Windows 通知权限…", "Requesting access to Windows notifications…").into();},Err(e)=>self.app.listener_status=jarvis::tr!("Windows 未允许读取通知：{}。需要相应的系统权限或应用身份。", "Windows denied access to notifications: {}. Check permissions and app identity.";e.code())}}
+                    #[cfg(windows)] {self.app.settings.qq_only=matches!(cmd,Cmd::RequestQqNotifications);self.app.settings.read_notifications=true;self.app.settings.save();self.incoming=None;match qiyu::system::connect_with_settings(ctx.clone(),&self.app.settings){Ok(rx)=>{self.incoming=Some(rx);self.app.listener_status=qiyu::tr!("正在请求 Windows 通知权限…", "Requesting access to Windows notifications…").into();},Err(e)=>self.app.listener_status=qiyu::tr!("Windows 未允许读取通知：{}。需要相应的系统权限或应用身份。", "Windows denied access to notifications: {}. Check permissions and app identity.";e.code())}}
                 },
                 // 模块关闭时设置项已置灰；万一仍有命令到达，只提示，不为它临时启动服务。
                 Cmd::MailSync=>if let Some(mail)=&self.mail {
@@ -1541,8 +1541,8 @@ impl eframe::App for Shell {
                 Cmd::CalendarSync=>match &self.cal {Some(cal)=>cal.sync_now(),None=>self.app.say(module_off())},
                 Cmd::CalendarMonth(month)=>if let Some(cal)=&self.cal {cal.view_month(month);},
                 Cmd::CalendarForget=>{
-                    if let Err(error)=jarvis::calendar::forget_config(){self.app.say(&error);continue;}
-                    if let Some(old)=self.app.forget_calendar(){jarvis::calendar::secrets::delete(&old);}
+                    if let Err(error)=qiyu::calendar::forget_config(){self.app.say(&error);continue;}
+                    if let Some(old)=self.app.forget_calendar(){qiyu::calendar::secrets::delete(&old);}
                     if let Some(cal)=&self.cal {
                         let configs=self.app.calendar_configs();
                         cal.configure(configs.clone(),self.app.settings.calendar_auto_sync);
@@ -1558,7 +1558,7 @@ impl eframe::App for Shell {
         let autostart = {
             if self.app.settings_open {
                 if self.autostart.1.ready(Duration::from_secs(1)) {
-                    self.autostart = (jarvis::tray::autostart_status(), PollClock::now());
+                    self.autostart = (qiyu::tray::autostart_status(), PollClock::now());
                 }
                 ctx.request_repaint_after(Duration::from_secs(1));
             } else {
@@ -1566,7 +1566,7 @@ impl eframe::App for Shell {
             }
             self.autostart.0
         };
-        #[cfg(not(windows))] let autostart = jarvis::model::AutostartState::Off;
+        #[cfg(not(windows))] let autostart = qiyu::model::AutostartState::Off;
         let settings_start=Instant::now();
         self.app.settings_ui(ctx, autostart);
         let settings_cost=settings_start.elapsed();
@@ -1594,13 +1594,13 @@ impl eframe::App for Shell {
             }).unwrap_or_default();
             #[cfg(not(windows))]
             let window_details="";
-            jarvis::resources::append_log(&jarvis::model::config_dir().join("diagnostics"),"frames",
+            qiyu::resources::append_log(&qiyu::model::config_dir().join("diagnostics"),"frames",
                 &format!("帧 {:.0} ms｜页面 {}｜展开 {}｜前置 {:.0}｜岛体 {:.0}（插件 {:.1}）｜窗口 {:.0}｜设置 {:.0}｜time_ms={timestamp} pid={pid} compat={}{window_details}",
                     elapsed.as_secs_f64()*1000.0,page,open,pre_cost.as_secs_f64()*1000.0,draw_cost.as_secs_f64()*1000.0,
-                    jarvis::resources::PLUGIN_FRAME_US.load(std::sync::atomic::Ordering::Relaxed) as f64/1000.0,
+                    qiyu::resources::PLUGIN_FRAME_US.load(std::sync::atomic::Ordering::Relaxed) as f64/1000.0,
                     native_cost.as_secs_f64()*1000.0,settings_cost.as_secs_f64()*1000.0,self.app.render_compat_running));
         }
-        // 设了 JARVIS_FRAME_TRACE 时逐帧记下动画帧：上一帧逻辑和逻辑之外（绘制、读回、提交、等待）各占多少。
+        // 设了 QIYU_FRAME_TRACE 时逐帧记下动画帧：上一帧逻辑和逻辑之外（绘制、读回、提交、等待）各占多少。
         thread_local!{
             static PREVIOUS_FRAME:std::cell::Cell<Option<(Instant,Duration,Instant)>>=const{std::cell::Cell::new(None)};
             static PREVIOUS_PARTS:std::cell::Cell<[Duration;4]>=const{std::cell::Cell::new([Duration::ZERO;4])};
@@ -1608,17 +1608,17 @@ impl eframe::App for Shell {
         let parts=PREVIOUS_PARTS.replace([pre_cost,settings_cost,elapsed.saturating_sub(pre_cost+draw_cost+native_cost+settings_cost),update_start.elapsed().saturating_sub(elapsed)]);
         // 动画帧会请求很快的下一帧；闲置和定时刷新不计。
         let animating=out.repaint_after<=Duration::from_millis(34)
-            || ctx.requested_repaint_last_pass() && std::env::var_os("JARVIS_FRAME_TRACE").is_some();
+            || ctx.requested_repaint_last_pass() && std::env::var_os("QIYU_FRAME_TRACE").is_some();
         if let Some((start,logic,previous_update))=PREVIOUS_FRAME.get().filter(|_|animating) {
             let interval=frame_start.duration_since(start);
-            if std::env::var_os("JARVIS_FRAME_TRACE").is_some() {
+            if std::env::var_os("QIYU_FRAME_TRACE").is_some() {
                 let (page,open)=self.app.debug_state();
-                jarvis::resources::append_log(&jarvis::model::config_dir().join("diagnostics"),"frames",
+                qiyu::resources::append_log(&qiyu::model::config_dir().join("diagnostics"),"frames",
                     &format!("间隔 {:.0} ms｜页面 {}｜展开 {}｜上帧逻辑 {:.1}（前置 {:.1}、设置窗口 {:.1}、其余 {:.1}、材质与提醒 {:.1}）｜逻辑之外 {:.1}｜本帧岛体 {:.1}（插件 {:.1}）｜窗口 {:.1}｜本帧前置：{}｜过渡 {} 交互起点 {} 兼容 {}｜读回 {}×{}｜分层呈现 {} {:.2} ms｜屏幕目标 {:.2} ms｜更新间隔 {:.2} ms｜设置 {}",
                         interval.as_secs_f64()*1000.0,page,open,logic.as_secs_f64()*1000.0,
                         parts[0].as_secs_f64()*1000.0,parts[1].as_secs_f64()*1000.0,parts[2].as_secs_f64()*1000.0,parts[3].as_secs_f64()*1000.0,
                         interval.saturating_sub(logic).as_secs_f64()*1000.0,draw_cost.as_secs_f64()*1000.0,
-                        jarvis::resources::PLUGIN_FRAME_US.load(std::sync::atomic::Ordering::Relaxed) as f64/1000.0,
+                        qiyu::resources::PLUGIN_FRAME_US.load(std::sync::atomic::Ordering::Relaxed) as f64/1000.0,
                         native_cost.as_secs_f64()*1000.0,pre_parts,out.interactive_transition,
                         _frame.interactive_frame_start.is_some(),self.app.render_compat_running,
                         readback_trace.0[0], readback_trace.0[1], readback_trace.2, readback_trace.1.as_secs_f64() * 1000.0,
@@ -1633,15 +1633,15 @@ impl eframe::App for Shell {
 
 /// 额度线程只关心总开关和账号身份；别名、置顶只影响显示，改了不重新查询。
 /// `enabled` 是生效的开关：AI 额度模块开启且额度设置里打开。
-fn quota_sig(enabled:bool,config:&jarvis::quota::Config)->(bool,Vec<jarvis::quota::Account>){
+fn quota_sig(enabled:bool,config:&qiyu::quota::Config)->(bool,Vec<qiyu::quota::Account>){
     (enabled,config.accounts.iter().cloned().map(|mut a|{a.alias.clear();a.pinned=false;a}).collect())
 }
 
 /// 与 `quota_sig(enabled,config)==*known` 等价，但每帧调用时不复制账号。
-fn quota_sig_matches(known:&(bool,Vec<jarvis::quota::Account>),enabled:bool,config:&jarvis::quota::Config)->bool{
+fn quota_sig_matches(known:&(bool,Vec<qiyu::quota::Account>),enabled:bool,config:&qiyu::quota::Config)->bool{
     known.0==enabled && known.1.len()==config.accounts.len() && known.1.iter().zip(&config.accounts).all(|(known,current)|{
         // 不用 `..`：账号新增字段时这里会编译失败，提醒决定新字段是否需要重新查询。
-        let jarvis::quota::Account{id,provider,alias:_,source,slot,enabled,pinned:_}=current;
+        let qiyu::quota::Account{id,provider,alias:_,source,slot,enabled,pinned:_}=current;
         known.id==*id && known.provider==*provider && known.source==*source && known.slot==*slot && known.enabled==*enabled
     })
 }
@@ -1681,10 +1681,10 @@ mod messenger_foreground_tests {
 #[cfg(test)]
 mod quota_sig_tests {
     use super::*;
-    use jarvis::quota::{Account,Config};
+    use qiyu::quota::{Account,Config};
 
     fn account(id:&str)->Account{
-        Account{id:id.into(),provider:jarvis::quota::Provider::Claude,alias:"工作".into(),source:"a.json".into(),slot:None,enabled:true,pinned:false}
+        Account{id:id.into(),provider:qiyu::quota::Provider::Claude,alias:"工作".into(),source:"a.json".into(),slot:None,enabled:true,pinned:false}
     }
 
     #[test]
@@ -1812,7 +1812,7 @@ fn local_now() -> (String, String, String) {
     let st = unsafe { GetLocalTime() };
     let wd = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
     let weekday = (st.wDayOfWeek as usize).min(6);
-    let date = if jarvis::locale::is_english() {
+    let date = if qiyu::locale::is_english() {
         let days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
         let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
         format!("{}, {} {}", days[weekday], months[st.wMonth.clamp(1,12) as usize-1], st.wDay)
@@ -1833,34 +1833,34 @@ fn local_now() -> (String, String, String) {
     let clock=format!("{:02}:{:02}:{:02}",now.hour(),now.minute(),now.second());
     let today=now.format("%Y-%m-%d").to_string();
     let weekday=match now.weekday().number_from_monday() {
-        1=>jarvis::tr!("周一", "Mon"),
-        2=>jarvis::tr!("周二", "Tue"),
-        3=>jarvis::tr!("周三", "Wed"),
-        4=>jarvis::tr!("周四", "Thu"),
-        5=>jarvis::tr!("周五", "Fri"),
-        6=>jarvis::tr!("周六", "Sat"),
-        _=>jarvis::tr!("周日", "Sun"),
+        1=>qiyu::tr!("周一", "Mon"),
+        2=>qiyu::tr!("周二", "Tue"),
+        3=>qiyu::tr!("周三", "Wed"),
+        4=>qiyu::tr!("周四", "Thu"),
+        5=>qiyu::tr!("周五", "Fri"),
+        6=>qiyu::tr!("周六", "Sat"),
+        _=>qiyu::tr!("周日", "Sun"),
     };
     let date=format!("{}月{}日 {}",now.month(),now.day(),weekday);
     (clock,today,date)
 }
 
 #[cfg(windows)]
-fn read_power() -> (Option<u8>, bool) { jarvis_windows::power::read() }
+fn read_power() -> (Option<u8>, bool) { qiyu_windows::power::read() }
 
 #[cfg(not(windows))]
 fn read_power() -> (Option<u8>, bool) {
     #[cfg(target_os = "macos")]
-    { return jarvis_macos::power::read(); }
+    { return qiyu_macos::power::read(); }
     #[cfg(not(target_os = "macos"))]
     { (None, true) }
 }
 
 #[cfg(windows)]
-fn desktop_cursor() -> Option<(i32,i32)> { jarvis_windows::input::desktop_cursor() }
+fn desktop_cursor() -> Option<(i32,i32)> { qiyu_windows::input::desktop_cursor() }
 
 #[cfg(target_os = "macos")]
-fn desktop_cursor() -> Option<(i32,i32)> { jarvis_macos::input::desktop_cursor() }
+fn desktop_cursor() -> Option<(i32,i32)> { qiyu_macos::input::desktop_cursor() }
 
 #[cfg(all(not(windows),not(target_os = "macos")))]
 fn desktop_cursor() -> Option<(i32,i32)> {
@@ -1868,10 +1868,10 @@ fn desktop_cursor() -> Option<(i32,i32)> {
 }
 
 #[cfg(windows)]
-fn open_path(p: &std::path::Path)->Result<(),String> { jarvis_windows::shell::open_path(p) }
+fn open_path(p: &std::path::Path)->Result<(),String> { qiyu_windows::shell::open_path(p) }
 
 #[cfg(target_os = "macos")]
-fn open_path(p: &std::path::Path)->Result<(),String> { jarvis_macos::shell::open_path(p) }
+fn open_path(p: &std::path::Path)->Result<(),String> { qiyu_macos::shell::open_path(p) }
 
 #[cfg(all(not(windows),not(target_os = "macos")))]
 fn open_path(_p: &std::path::Path)->Result<(),String> {Ok(())}
@@ -1880,31 +1880,31 @@ fn open_path(_p: &std::path::Path)->Result<(),String> {Ok(())}
 fn main() -> std::process::ExitCode {
     #[cfg(all(windows, feature = "sdk-js"))]
     if std::env::args_os().nth(1).is_some_and(|arg| arg == "--codex-task-hook") {
-        jarvis::sdk_spike::codex_tasks::run_hook();
+        qiyu::sdk_spike::codex_tasks::run_hook();
         return std::process::ExitCode::SUCCESS;
     }
     #[cfg(any(feature="sdk-js",feature="sdk-wasm"))]
-    if let Some(code)=jarvis::sdk_spike::command(){return code;}
-    jarvis::locale::set(jarvis::model::Settings::load().language);
+    if let Some(code)=qiyu::sdk_spike::command(){return code;}
     diagnostics::install();
-    // 收集诊断：在单实例检查、创建窗口和初始化显卡之前处理，贾维斯启动即崩溃、卡死时也能用。
+    // 收集诊断：在单实例检查、创建窗口和初始化显卡之前处理，栖屿启动即崩溃、卡死时也能用。
     #[cfg(windows)]
-    if jarvis::diagnostics_tool::requested(std::env::args()) {
-        return match jarvis::diagnostics_tool::run(&jarvis::model::config_dir()) {
+    if qiyu::diagnostics_tool::requested(std::env::args()) {
+        qiyu::locale::set(qiyu::model::Settings::load().language);
+        return match qiyu::diagnostics_tool::run(&qiyu::model::config_dir()) {
             Ok(_) => std::process::ExitCode::SUCCESS,
-            Err(error) => {diagnostics::report(jarvis::tr!("诊断收集未完成。", "Could not finish collecting diagnostics."), &error); std::process::ExitCode::FAILURE}
+            Err(error) => {diagnostics::report(qiyu::tr!("诊断收集未完成。", "Could not finish collecting diagnostics."), &error); std::process::ExitCode::FAILURE}
         };
     }
     match run() {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {
-            diagnostics::report(jarvis::tr!("贾维斯启动或运行失败。", "Jarvis could not start or encountered an error."), &error.to_string());
+            diagnostics::report(qiyu::tr!("栖屿启动或运行失败。", "Qiyu could not start or encountered an error."), &error.to_string());
             std::process::ExitCode::FAILURE
         }
     }
 }
 
-// 性能复测使用独立数据目录，避开日常贾维斯的托盘和安装信息。
+// 性能复测使用独立数据目录，避开日常栖屿的托盘和安装信息。
 /// 本进程在 DX12 适配器上的显存（本地段）与共享内存（非本地段）占用，由系统按进程统计，含驱动内部分配。
 #[cfg(windows)]
 fn dxgi_memory_usage(adapter:&eframe::wgpu::Adapter)->Option<[usize;2]> {
@@ -1952,11 +1952,11 @@ impl RendererWatch {
 
     /// 返回需要重启的原因。每个进程最多触发一次。
     fn check(&mut self,state:&eframe::egui_wgpu::RenderState,guarded:bool)->Option<String> {
-        if self.done || !jarvis::renderer::compat_dx12() {return None;}
+        if self.done || !qiyu::renderer::compat_dx12() {return None;}
         // 资源保护已熔断且内存严重超标：DX12 在这台电脑上内存失控（#351），下次启动改用 Vulkan。
         if guarded {
-            let private=jarvis::resources::snapshot().map_or(0,|value|value.private_bytes);
-            if private>=1536*1024*1024 && jarvis::renderer::request_backend_fallback(&format!("{:.1}GB",private as f64/(1u64<<30) as f64)) {
+            let private=qiyu::resources::snapshot().map_or(0,|value|value.private_bytes);
+            if private>=1536*1024*1024 && qiyu::renderer::request_backend_fallback(&format!("{:.1}GB",private as f64/(1u64<<30) as f64)) {
                 self.done=true;
                 return Some(format!("Direct3D 12 内存失控（{} MB），改用 Vulkan",private>>20));
             }
@@ -1994,14 +1994,14 @@ fn renderer_watch_retries_only_for_a_stable_display_change() {
 }
 
 fn profiling_island()->bool {
-    cfg!(feature="sdk-js") && std::env::var_os("JARVIS_DATA_DIR").is_some() && std::env::args().any(|a|a=="--sdk-profile-island")
+    cfg!(feature="sdk-js") && std::env::var_os("QIYU_DATA_DIR").is_some() && std::env::args().any(|a|a=="--sdk-profile-island")
 }
 
 #[cfg(all(windows, feature = "sdk-material"))]
 fn replace_material_window(fallback: bool) -> bool {
     let args: &[&str] = match (fallback, profiling_island()) {
-        (true, true) => &[jarvis::material::FALLBACK_ARG, "--sdk-profile-island"],
-        (true, false) => &[jarvis::material::FALLBACK_ARG],
+        (true, true) => &[qiyu::material::FALLBACK_ARG, "--sdk-profile-island"],
+        (true, false) => &[qiyu::material::FALLBACK_ARG],
         (false, true) => &["--sdk-profile-island"],
         (false, false) => &[],
     };
@@ -2015,7 +2015,7 @@ fn request_material_restart(app: &mut App, ctx: &egui::Context, fallback: bool) 
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         true
     } else {
-        app.say(jarvis::tr!("无法重新启动贾维斯，请从托盘退出后手动打开", "Could not restart Jarvis. Quit from the tray and reopen it."));
+        app.say(qiyu::tr!("无法重新启动栖屿，请从托盘退出后手动打开", "Could not restart Qiyu. Quit from the tray and reopen it."));
         ctx.request_repaint();
         false
     }
@@ -2024,13 +2024,13 @@ fn request_material_restart(app: &mut App, ctx: &egui::Context, fallback: bool) 
 #[cfg(all(windows, feature = "sdk-js", feature = "sdk-material"))]
 fn persist_material_failure(app: &mut App) {
     if let Err(error) = app.deactivate_material() {
-        jarvis::material::Runtime::report_failure(&format!("无法保存材质停用状态：{error}"));
+        qiyu::material::Runtime::report_failure(&format!("无法保存材质停用状态：{error}"));
     }
 }
 
 #[cfg(all(windows, feature = "sdk-material"))]
 fn disable_material(app: &mut App, ctx: &egui::Context, error: String, _installed: bool) {
-    jarvis::material::Runtime::report_failure(&error);
+    qiyu::material::Runtime::report_failure(&error);
     #[cfg(feature = "sdk-js")]
     if _installed {
         persist_material_failure(app);
@@ -2044,30 +2044,44 @@ fn disable_material(app: &mut App, ctx: &egui::Context, error: String, _installe
 
 /// 清掉已移除的本地 HTTP 桥接留下的描述文件和环境变量。
 fn remove_legacy_notification_bridge() {
-    std::env::remove_var("JARVIS_NOTIFICATION_PORT");
-    std::env::remove_var("JARVIS_NOTIFICATION_TOKEN");
-    let _ = std::fs::remove_file(jarvis::model::config_dir().join("notification-bridge.json"));
+    for key in ["QIYU_NOTIFICATION_PORT", "QIYU_NOTIFICATION_TOKEN", "JARVIS_NOTIFICATION_PORT", "JARVIS_NOTIFICATION_TOKEN"] {std::env::remove_var(key);}
+    let _ = std::fs::remove_file(qiyu::model::config_dir().join("notification-bridge.json"));
 }
 
 fn run() -> eframe::Result<()> {
-    remove_legacy_notification_bridge();
-    // 自动重启或「立即重启」拉起的新进程：先等旧进程退出，再做单实例检查。
     diagnostics::wait_for_previous_instance();
-    #[cfg(target_os = "macos")]
-    if !jarvis_macos::instance::acquire(&jarvis::model::config_dir().join("jarvis.lock")){return Ok(());}
-    // 单实例（与原版同名互斥体）
     #[cfg(windows)]
-    if !profiling_island() && !jarvis::tray::single_instance() {
-        if !jarvis::tray::activate_existing(std::env::args().any(|arg|arg=="--calendar")) {
-            diagnostics::report("贾维斯已在运行，但暂时无法打开窗口。\n请稍后重试；若仍无法打开，请在任务管理器的“详细信息”中结束 jarvis.exe 后重试。", "已有实例可能正在启动或已无响应。请稍后重试；若仍无法打开，请在任务管理器的“详细信息”中结束 jarvis.exe，再重新启动。");
+    if !profiling_island() {
+        use qiyu::tray::Instance;
+        match qiyu::tray::single_instance(qiyu::profile::check_previous_instance()) {
+            Instance::Primary => (),
+            Instance::Existing => {
+                if !qiyu::tray::activate_existing(std::env::args().any(|arg|arg=="--calendar")) {
+                    diagnostics::report("栖屿已在运行，但暂时无法打开窗口。", "请稍后从托盘重试。");
+                }
+                return Ok(());
+            }
+            Instance::PreviousVersion | Instance::Unavailable => {
+                use windows::{core::w,Win32::UI::WindowsAndMessaging::{MessageBoxW,MB_OK,MB_ICONINFORMATION}};
+                unsafe {MessageBoxW(None,w!("请先从系统托盘退出旧版，再打开栖屿。你的设置和记录会保留。"),w!("栖屿"),MB_OK|MB_ICONINFORMATION);}
+                return Ok(());
+            }
         }
-        return Ok(());
     }
+    #[cfg(target_os="macos")]
+    let _previous_lock = match qiyu::profile::previous_lock() {
+        Some(path) => match qiyu_macos::instance::acquire(&path) {Some(lock)=>Some(lock),None=>return Ok(())}, None=>None,
+    };
+    qiyu::profile::prepare();
+    #[cfg(target_os="macos")]
+    let Some(_lock) = qiyu_macos::instance::acquire(&qiyu::model::config_dir().join("qiyu.lock")) else {return Ok(());};
+    qiyu::locale::set(qiyu::model::Settings::load().language);
+    remove_legacy_notification_bridge();
     #[cfg(windows)]
-    if !profiling_island(){std::thread::spawn(jarvis::record_install_size);}
+    if !profiling_island(){std::thread::spawn(qiyu::record_install_size);}
     diagnostics::startup("初始化图形窗口");
     let viewport = egui::ViewportBuilder::default()
-        .with_title("贾维斯").with_icon(jarvis::theme::app_icon())
+        .with_title("栖屿").with_icon(qiyu::theme::app_icon())
         .with_decorations(false)
         .with_transparent(true)
         .with_active(false)
@@ -2081,15 +2095,15 @@ fn run() -> eframe::Result<()> {
     let viewport = viewport.with_inner_size([app::CANVAS_W, app::WIN_H]);
     let opts = eframe::NativeOptions { viewport, vsync: !cfg!(windows), ..Default::default() };
     graphics::run(opts,|opts|{
-        let result=eframe::run_native("贾维斯",opts,Box::new(|cc|Ok(Box::new(Shell::new(cc)))));
+        let result=eframe::run_native("栖屿",opts,Box::new(|cc|Ok(Box::new(Shell::new(cc)))));
         #[cfg(all(windows, feature = "sdk-material"))]
-        if jarvis::material::report_run_failure(&result) {
+        if qiyu::material::report_run_failure(&result) {
             #[cfg(feature = "sdk-js")]
-            if !jarvis::material::debug_requested() {
-                use jarvis::sdk_spike::LocalPlugins;
-                let mut plugins = LocalPlugins::open(jarvis::model::config_dir().join("local-plugins"));
+            if !qiyu::material::debug_requested() {
+                use qiyu::sdk_spike::LocalPlugins;
+                let mut plugins = LocalPlugins::open(qiyu::model::config_dir().join("local-plugins"));
                 if let Err(error) = plugins.activate_material(None, false) {
-                    jarvis::material::Runtime::report_failure(&format!("无法保存材质停用状态：{error}"));
+                    qiyu::material::Runtime::report_failure(&format!("无法保存材质停用状态：{error}"));
                 }
             }
             if replace_material_window(true) { return Ok(()); }

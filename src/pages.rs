@@ -108,7 +108,7 @@ impl App {
         if !has {
             if accessibility_denied {
                 c.text(121.0,40.0,crate::tr!("需要辅助功能权限", "Accessibility permission needed"),13.0,W::Bold,theme::WHITE,H::Left);
-                c.text(121.0,55.0,crate::tr!("允许后重启贾维斯即可读取播放器", "Allow Jarvis, then restart to read the player"),9.5,W::Regular,theme::GRAY,H::Left);
+                c.text(121.0,55.0,crate::tr!("允许后重启栖屿即可读取播放器", "Allow Qiyu, then restart to read the player"),9.5,W::Regular,theme::GRAY,H::Left);
                 let button=c.hit(121.0,62.0,124.0,20.0,"music-accessibility");
                 let (hover,press)=c.hover_t(&button);
                 c.fill(121.0,62.0,124.0,20.0,7.0,paint::mix(theme::BTN,theme::BTN_HOVER,hover));
@@ -1360,7 +1360,7 @@ impl App {
                 else if extension.is_some() && selected.is_none() {crate::tr!("请先选择具体邮箱", "Select an email account first")}
                 else if extension.is_some() && self.settings.mail_sync_operations {crate::tr!("将当前邮箱的未读邮件全部标为已读，并同步到邮箱", "Mark all messages in this account as read and sync to the server")}
                 else if self.settings.mail_sync_operations {crate::tr!("将已连接邮箱的未读邮件全部标为已读", "Mark all connected accounts as read")}
-                else {crate::tr!("仅将当前范围内贾维斯已加载的邮件标为已读，不更改邮箱", "Mark loaded messages in this view as read on this device")};
+                else {crate::tr!("仅将当前范围内栖屿已加载的邮件标为已读，不更改邮箱", "Mark loaded messages in this view as read on this device")};
             if c.hit(325.0,33.0,53.0,19.0,"mail-read-all").on_hover_text(hint).clicked()&&ready{
                 self.mail_manage_request(selected.as_deref(),Folder::Inbox,Action::ReadAll);
             }

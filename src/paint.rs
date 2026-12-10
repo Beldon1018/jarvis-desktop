@@ -1050,9 +1050,24 @@ fn clock_parts(text: &str) -> (&str, &str, bool) {
     }
 }
 
-pub fn clock_width(c:&Card,text:&str,size:f32)->f32 {
+pub(crate) fn measured_clock_width(text:&str,size:f32,mut measure:impl FnMut(&str,f32)->f32)->f32 {
     let (digits,period,_) = clock_parts(text);
-    c.text_w(digits,size,W::Clock) + if period.is_empty() {0.0} else {4.0+c.text_w(period,size*0.72,W::Clock)}
+    measure(digits,size) + if period.is_empty() {0.0} else {4.0+measure(period,size*0.72)}
+}
+pub fn clock_width(c:&Card,text:&str,size:f32)->f32 {
+    measured_clock_width(text,size,|s,sz| c.text_w(s,sz,W::Clock))
+}
+/// 在尚未创建 Card 的布局阶段测量时钟，保证槽宽和实际绘制使用同一套字体度量。
+pub(crate) fn clock_width_for(ctx:&egui::Context,text:&str,size:f32)->f32 {
+    measured_clock_width(text,size,|s,sz| {
+        ctx.fonts(|fonts| fonts.layout_no_wrap(s.to_owned(),font(sz,W::Clock),Color32::WHITE).size().x)
+    })
+}
+/// 将数字的可见字形而非字体行框对在中线上；固定一组数字取样，逐秒换字时不跳。
+pub(crate) fn clock_baseline(c:&Card,cy:f32,size:f32)->f32 {
+    let digits=c.galley("08:08",size,W::Clock,theme::WHITE);
+    let ascent=digits.rows.first().and_then(|r|r.glyphs.first()).map_or(size*c.s,|g|g.pos.y);
+    cy+(ascent-digits.mesh_bounds.center().y)/c.s
 }
 pub fn clock(c:&Card,x:f32,y:f32,text:&str,size:f32) {
     let (digits,period,suffix)=clock_parts(text);

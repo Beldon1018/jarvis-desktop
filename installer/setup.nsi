@@ -7,10 +7,10 @@ Unicode true
 !include "FileFunc.nsh"
 
 !ifndef APP_ID
-  !define APP_ID "Jarvis"
+  !define APP_ID "Qiyu"
 !endif
 !ifndef APP_NAME
-  !define APP_NAME "贾维斯"
+  !define APP_NAME "栖屿"
 !endif
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_ID}"
 Name "${APP_NAME}"
@@ -24,9 +24,9 @@ VIProductVersion "${APP_VERSION}.0"
 VIAddVersionKey /LANG=2052 "ProductName" "${APP_NAME}"
 VIAddVersionKey /LANG=2052 "FileDescription" "${APP_NAME}安装程序"
 VIAddVersionKey /LANG=2052 "FileVersion" "${APP_VERSION}"
-VIAddVersionKey /LANG=2052 "LegalCopyright" "贾维斯贡献者"
-!define MUI_ICON "${PROJECT_DIR}\assets\jarvis.ico"
-!define MUI_UNICON "${PROJECT_DIR}\assets\jarvis.ico"
+VIAddVersionKey /LANG=2052 "LegalCopyright" "栖屿贡献者"
+!define MUI_ICON "${PROJECT_DIR}\assets\qiyu.ico"
+!define MUI_UNICON "${PROJECT_DIR}\assets\qiyu.ico"
 !define MUI_ABORTWARNING
 Var BrandIcon
 Var PathInput
@@ -34,28 +34,33 @@ Var DesktopCheckbox
 Var AutoStartCheckbox
 Var DesktopChoice
 Var AutoStartChoice
+!if "${APP_ID}" == "Qiyu"
+  !define HANDLE_BRAND_UPGRADE
+  Var PreviousDirectory
+!endif
+!define BRAND_HELPER '$SYSDIR\WindowsPowerShell\v1.0\powershell.exe'
 Page custom InstallPage InstallPageLeave
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_TITLE "贾维斯已安装"
+!define MUI_FINISHPAGE_TITLE "栖屿已安装"
 !define MUI_FINISHPAGE_TEXT "音乐、提醒和日常小事，现在都在桌面上的小岛里。"
-!define MUI_FINISHPAGE_RUN "$INSTDIR\jarvis.exe"
-!define MUI_FINISHPAGE_RUN_TEXT "打开贾维斯"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\qiyu.exe"
+!define MUI_FINISHPAGE_RUN_TEXT "打开栖屿"
 !insertmacro MUI_PAGE_FINISH
-!define MUI_UNCONFIRMPAGE_TEXT_TOP "将卸载贾维斯。设置、待办和连接记录会保留，重新安装后仍可使用。"
+!define MUI_UNCONFIRMPAGE_TEXT_TOP "将卸载栖屿。设置、待办和连接记录会保留，重新安装后仍可使用。"
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
-BrandingText "贾维斯 · Jarvis"
+BrandingText "栖屿 · Qiyu"
 SetFont "Microsoft YaHei UI" 9
 
 Function .onInit
   ${IfNot} ${RunningX64}
-    MessageBox MB_OK|MB_ICONSTOP "贾维斯需要 Windows 10 或 Windows 11 的 64 位系统。" /SD IDOK
+    MessageBox MB_OK|MB_ICONSTOP "栖屿需要 Windows 10 或 Windows 11 的 64 位系统。" /SD IDOK
     SetErrorLevel 1
     Quit
   ${EndIf}
   ${IfNot} ${AtLeastWin10}
-    MessageBox MB_OK|MB_ICONSTOP "贾维斯需要 Windows 10 或 Windows 11。" /SD IDOK
+    MessageBox MB_OK|MB_ICONSTOP "栖屿需要 Windows 10 或 Windows 11。" /SD IDOK
     SetErrorLevel 1
     Quit
   ${EndIf}
@@ -63,6 +68,27 @@ Function .onInit
   SetRegView 64
   StrCpy $DesktopChoice 1
   StrCpy $AutoStartChoice 0
+!ifdef HANDLE_BRAND_UPGRADE
+  InitPluginsDir
+  File /oname=$PLUGINSDIR\qiyu-shortcuts.ps1 "${PROJECT_DIR}\installer\qiyu-shortcuts.ps1"
+  File /oname=$PLUGINSDIR\brand-upgrade.ps1 "${PROJECT_DIR}\installer\brand-upgrade.ps1"
+  nsExec::ExecToStack '"${BRAND_HELPER}" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\brand-upgrade.ps1" -Mode Inspect -StateFile "$PLUGINSDIR\upgrade.ini"'
+  Pop $0
+  Pop $1
+  StrCmp $0 "0" +3
+    SetErrorLevel 1
+    Abort
+  ReadINIStr $PreviousDirectory "$PLUGINSDIR\upgrade.ini" "upgrade" "dir"
+  ReadRegStr $0 HKCU "${UNINSTALL_KEY}" "InstallLocation"
+  ${If} $0 == ""
+  ${AndIf} $PreviousDirectory != ""
+    ${If} $INSTDIR == "$LOCALAPPDATA\Programs\${APP_ID}"
+      StrCpy $INSTDIR $PreviousDirectory
+    ${EndIf}
+    ReadINIStr $DesktopChoice "$PLUGINSDIR\upgrade.ini" "upgrade" "desktop"
+    ReadINIStr $AutoStartChoice "$PLUGINSDIR\upgrade.ini" "upgrade" "autostart"
+  ${EndIf}
+!endif
   ReadRegStr $0 HKCU "${UNINSTALL_KEY}" "InstallLocation"
   ${If} $0 != ""
     IfFileExists "$DESKTOP\${APP_NAME}.lnk" +2 0
@@ -87,11 +113,11 @@ Function .onInit
 FunctionEnd
 
 Function InstallPage
-  !insertmacro MUI_HEADER_TEXT "欢迎使用贾维斯" "Windows 顶部的桌面伙伴"
+  !insertmacro MUI_HEADER_TEXT "欢迎使用栖屿" "Windows 顶部的桌面伙伴"
   nsDialogs::Create 1018
   Pop $0
   InitPluginsDir
-  File /oname=$PLUGINSDIR\brand.ico "${PROJECT_DIR}\assets\jarvis.ico"
+  File /oname=$PLUGINSDIR\brand.ico "${PROJECT_DIR}\assets\qiyu.ico"
   ${NSD_CreateIcon} 0 6u 44u 44u ""
   Pop $0
   System::Call 'user32::LoadImageW(p 0, w "$PLUGINSDIR\brand.ico", i 1, i 64, i 64, i 0x10) p .r1'
@@ -151,9 +177,9 @@ Function CheckFolderPath
   StrCpy $0 0
 FunctionEnd
 
-; 选中的文件夹里已有别的东西（又不是贾维斯自己的）时，在其中新建 Jarvis 子文件夹，
-; 避免把整个共享文件夹登记成贾维斯的安装位置（软件管家会把整个文件夹的大小算到贾维斯头上）。
-; 文件夹本身叫 Jarvis、里面已有贾维斯（原地升级）、不存在或为空（用户特意准备的）时原样使用。
+; 选中的文件夹里已有别的东西（又不是栖屿自己的）时，在其中新建 Qiyu 子文件夹，
+; 避免把整个共享文件夹登记成栖屿的安装位置（软件管家会把整个文件夹的大小算到栖屿头上）。
+; 文件夹本身叫 Qiyu、里面已有栖屿（原地升级）、不存在或为空（用户特意准备的）时原样使用。
 Function EnsureOwnFolder
   Call CheckFolderPath
   ${If} $0 == 0
@@ -163,11 +189,17 @@ Function EnsureOwnFolder
   ${If} $0 == "\"
     StrCpy $INSTDIR $INSTDIR -1
   ${EndIf}
+!ifdef HANDLE_BRAND_UPGRADE
+  ${If} $PreviousDirectory != ""
+  ${AndIf} $PreviousDirectory == $INSTDIR
+    Return
+  ${EndIf}
+!endif
   ${GetFileName} "$INSTDIR" $0
   ${If} $0 == "${APP_ID}"
     Return
   ${EndIf}
-  ${If} ${FileExists} "$INSTDIR\jarvis.exe"
+  ${If} ${FileExists} "$INSTDIR\qiyu.exe"
     Return
   ${EndIf}
   ClearErrors
@@ -188,7 +220,7 @@ FunctionEnd
 Function BrowseDirectory
   Pop $0
   ${NSD_GetText} $PathInput $0
-  nsDialogs::SelectFolderDialog "选择贾维斯安装文件夹" "$0"
+  nsDialogs::SelectFolderDialog "选择栖屿安装文件夹" "$0"
   Pop $0
   ${If} $0 != "error"
     StrCpy $INSTDIR $0
@@ -213,7 +245,7 @@ Function ValidateDirectory
   SetErrorLevel 0
   Return
   invalid:
-    MessageBox MB_OK|MB_ICONEXCLAMATION "请选择可写入的完整安装文件夹，例如 D:\Apps\Jarvis。不要选择磁盘根目录或需要管理员权限的文件夹。" /SD IDOK
+    MessageBox MB_OK|MB_ICONEXCLAMATION "请选择可写入的完整安装文件夹，例如 D:\Apps\Qiyu。不要选择磁盘根目录或需要管理员权限的文件夹。" /SD IDOK
     SetErrorLevel 1
     Abort
 FunctionEnd
@@ -252,48 +284,74 @@ Section "安装"
   ; 静默安装的 /D 路径同样遵循专用文件夹规则。
   Call EnsureOwnFolder
   Call ValidateDirectory
+!ifdef HANDLE_BRAND_UPGRADE
+  nsExec::ExecToStack '"${BRAND_HELPER}" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\brand-upgrade.ps1" -Mode Validate -Directory "$INSTDIR"'
+  Pop $0
+  Pop $1
+  ${If} $0 != "0"
+    MessageBox MB_OK|MB_ICONSTOP "无法确认安装位置或同名系统入口的归属。请检查后重试。" /SD IDOK
+    SetErrorLevel 1
+    Abort
+  ${EndIf}
+!endif
   SetOutPath "$INSTDIR"
   SetOverwrite on
-  File /oname=jarvis.exe "${SOURCE_EXE}"
+  File /oname=qiyu.exe "${SOURCE_EXE}"
+!ifdef SOURCE_ADAPTER
+  File /oname=qiyu-codex-adapter.exe "${SOURCE_ADAPTER}"
+!endif
   File "${PROJECT_DIR}\LICENSE"
   File "${PROJECT_DIR}\THIRD_PARTY_NOTICES.txt"
   ; 清理旧测试版安装目录中的独立诊断文件。
-  Delete "$INSTDIR\收集贾维斯诊断.cmd"
+  Delete "$INSTDIR\收集栖屿诊断.cmd"
   Delete "$INSTDIR\scripts\collect-diagnostics.ps1"
   RMDir "$INSTDIR\scripts"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   ${If} $DesktopChoice == 1
-    CreateShortcut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\jarvis.exe"
+    CreateShortcut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\qiyu.exe"
   ${Else}
     Delete "$DESKTOP\${APP_NAME}.lnk"
   ${EndIf}
   ${If} $AutoStartChoice == 1
-    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_ID}" '"$INSTDIR\jarvis.exe"'
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_ID}" '"$INSTDIR\qiyu.exe"'
   ${Else}
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_ID}"
   ${EndIf}
-  CreateShortcut "$SMPROGRAMS\${APP_NAME}.lnk" "$INSTDIR\jarvis.exe"
-  CreateShortcut "$SMPROGRAMS\${APP_NAME}设置.lnk" "$INSTDIR\jarvis.exe" "--settings"
-  ; 贾维斯打不开、卡死时的备用入口；能打开时用「设置 → 关于 → 收集诊断」。
-  CreateShortcut "$SMPROGRAMS\收集${APP_NAME}诊断.lnk" "$INSTDIR\jarvis.exe" "--collect-diagnostics" "$INSTDIR\jarvis.exe" 0
-  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${APP_NAME} Jarvis"
+  CreateShortcut "$SMPROGRAMS\${APP_NAME}.lnk" "$INSTDIR\qiyu.exe"
+  CreateShortcut "$SMPROGRAMS\${APP_NAME}设置.lnk" "$INSTDIR\qiyu.exe" "--settings"
+  ; 栖屿打不开、卡死时的备用入口；能打开时用「设置 → 关于 → 收集诊断」。
+  CreateShortcut "$SMPROGRAMS\收集${APP_NAME}诊断.lnk" "$INSTDIR\qiyu.exe" "--collect-diagnostics" "$INSTDIR\qiyu.exe" 0
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${APP_NAME} Qiyu"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${APP_VERSION}"
-  WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "贾维斯"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "栖屿"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
-  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\jarvis.exe,0"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\qiyu.exe,0"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKCU "${UNINSTALL_KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
-  ; 登记贾维斯自己文件的大小（KB），软件管家就不会去统计整个安装文件夹。
-  ${GetSize} "$INSTDIR" "/M=jarvis.exe /S=0K /G=0" $0 $1 $2
+  ; 登记栖屿自己文件的大小（KB），软件管家就不会去统计整个安装文件夹。
+  ${GetSize} "$INSTDIR" "/M=qiyu.exe /S=0K /G=0" $0 $1 $2
   ${GetSize} "$INSTDIR" "/M=Uninstall.exe /S=0K /G=0" $3 $1 $2
   IntOp $0 $0 + $3
   ${GetSize} "$INSTDIR" "/M=THIRD_PARTY_NOTICES.txt /S=0K /G=0" $3 $1 $2
   IntOp $0 $0 + $3
+  ${GetSize} "$INSTDIR" "/M=qiyu-codex-adapter.exe /S=0K /G=0" $3 $1 $2
+  IntOp $0 $0 + $3
   IntOp $0 $0 + 8
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "EstimatedSize" $0
   Delete "$INSTDIR\uninstall.ps1"
+  Delete "$INSTDIR\qiyu-shortcuts.ps1"
+!ifdef HANDLE_BRAND_UPGRADE
+  ${If} $PreviousDirectory != ""
+    nsExec::ExecToStack '"${BRAND_HELPER}" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\brand-upgrade.ps1" -Mode Finish -Directory "$INSTDIR" -PreviousDirectory "$PreviousDirectory"'
+    Pop $0
+    Pop $1
+    ${If} $0 != "0"
+      DetailPrint "旧版入口未完全迁移，重新运行安装程序可重试。"
+    ${EndIf}
+  ${EndIf}
+!endif
 SectionEnd
 
 Function un.onInit
@@ -303,22 +361,29 @@ FunctionEnd
 
 Section "Uninstall"
   Call un.CheckClosed
-  Delete "$INSTDIR\jarvis.exe"
-  Delete "$INSTDIR\jarvis-previous.exe"
-  Delete "$INSTDIR\jarvis-v0.2-backup.exe"
+  InitPluginsDir
+  File /oname=$PLUGINSDIR\qiyu-shortcuts.ps1 "${PROJECT_DIR}\installer\qiyu-shortcuts.ps1"
+  nsExec::ExecToStack '"${BRAND_HELPER}" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\qiyu-shortcuts.ps1" -ShortcutBrand "${APP_NAME}" -RemoveForTarget "$INSTDIR\qiyu.exe"'
+  Pop $0
+  Pop $1
+  ${If} $0 != "0"
+    SetErrorLevel 1
+    Abort
+  ${EndIf}
+  Delete "$INSTDIR\qiyu.exe"
+  Delete "$INSTDIR\qiyu-codex-adapter.exe"
+  Delete "$INSTDIR\qiyu-previous.exe"
+  Delete "$INSTDIR\qiyu-v0.2-backup.exe"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\THIRD_PARTY_NOTICES.txt"
   Delete "$INSTDIR\uninstall.ps1"
-  Delete "$INSTDIR\收集贾维斯诊断.cmd"
+  Delete "$INSTDIR\qiyu-shortcuts.ps1"
+  Delete "$INSTDIR\收集栖屿诊断.cmd"
   Delete "$INSTDIR\scripts\collect-diagnostics.ps1"
   RMDir "$INSTDIR\scripts"
   Delete "$INSTDIR\Uninstall.exe"
-  Delete "$DESKTOP\${APP_NAME}.lnk"
-  Delete "$SMPROGRAMS\${APP_NAME}.lnk"
-  Delete "$SMPROGRAMS\${APP_NAME}设置.lnk"
-  Delete "$SMPROGRAMS\收集${APP_NAME}诊断.lnk"
   ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_ID}"
-  ${If} $0 == '"$INSTDIR\jarvis.exe"'
+  ${If} $0 == '"$INSTDIR\qiyu.exe"'
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_ID}"
   ${EndIf}
   DeleteRegKey HKCU "${UNINSTALL_KEY}"

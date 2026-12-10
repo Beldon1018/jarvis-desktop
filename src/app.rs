@@ -1,5 +1,5 @@
 //! 灵动岛主体：状态、悬停形变、切页、顶栏与公共层。与平台无关——
-//! 桌面外壳（`main.rs`）和无窗口录制器（`jarvis-record`）共用同一份代码。
+//! 桌面外壳（`main.rs`）和无窗口录制器（`qiyu-record`）共用同一份代码。
 //!
 //! 时间一律来自 `Env::t`（秒），不直接读系统时钟，所以录屏可逐帧复现。
 
@@ -16,9 +16,9 @@ use crate::resident_date::ResidentDay;
 use crate::shape;
 use crate::smtc::{NowPlaying, Transport};
 use crate::theme::{self, size, W};
-use jarvis_core::{HoverDecision, HoverLatch, HoverTuning};
-use jarvis_core::navigation::{Page as CorePage, PAGE_NAMES_ENGLISH};
-pub(crate) use jarvis_core::navigation::PAGE_SHORTCUT_KEYS;
+use qiyu_core::{HoverDecision, HoverLatch, HoverTuning};
+use qiyu_core::navigation::{Page as CorePage, PAGE_NAMES_ENGLISH};
+pub(crate) use qiyu_core::navigation::PAGE_SHORTCUT_KEYS;
 use eframe::egui::{self, Color32, Pos2, Rect, Vec2};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -52,6 +52,7 @@ pub const BAR_W: f32 = 163.0; // 收起药丸宽
 pub const BAR_H: f32 = 30.0; // 收起药丸高
 pub(crate) const HUD_W: f32 = 260.0;
 pub(crate) const LYRIC_BAR_W: f32 = 300.0;
+const LYRIC_PET_FROM_LEFT: f32 = 60.0; // 封面右侧的吉祥物槽中心
 pub(crate) const HUD_TRACK_X: f32 = 48.0;
 pub(crate) const HUD_TRACK_W: f32 = 150.0;
 pub const BAR_W_MIN: f32 = 44.0; // 极简小条
@@ -90,8 +91,8 @@ fn pill_shadow(painter:&egui::Painter,rect:Rect,radius:f32,strength:f32){
         painter.rect_filled(r,radius+grow*0.8,Color32::from_black_alpha((255.0*a*strength) as u8));
     }
 }
-pub(crate) use jarvis_core::navigation::PAGE_NAMES;
-pub(crate) const PAGE_SETTINGS_TABS: [usize; jarvis_core::PAGE_COUNT] = [1,2,3,5,4,7,11,8,12,15,crate::extras::SETTINGS_TAB_WIRELESS];
+pub(crate) use qiyu_core::navigation::PAGE_NAMES;
+pub(crate) const PAGE_SETTINGS_TABS: [usize; qiyu_core::PAGE_COUNT] = [1,2,3,5,4,7,11,8,12,15,crate::extras::SETTINGS_TAB_WIRELESS];
 
 // ---------- 动效参数 ----------
 /// 悬停意图缓冲：光标停留这么久才真正展开（期间药丸轻微胀大作为反馈），防误触。
@@ -149,11 +150,11 @@ pub struct Env {
     pub idle_seconds: Option<f64>,
     /// 当前会话是否处于锁屏（Win + L、自动锁屏、唤醒后的登录界面）。
     pub screen_locked: bool,
-    /// 正在生成贾维斯演示录屏。
+    /// 正在生成栖屿演示录屏。
     pub recording: bool,
     /// 因「全屏时隐藏」而隐藏岛体，沿用外壳对设置和所在屏幕的判断。
     pub fullscreen_hidden: bool,
-    /// 前台浏览器的顶部是否与岛重叠；贾维斯自身窗口或暂不可读时为 None。
+    /// 前台浏览器的顶部是否与岛重叠；栖屿自身窗口或暂不可读时为 None。
     pub browser_at_top: Option<bool>,
     pub media: NowPlaying,
     /// 系统主音量（0..100, 是否静音）；v0.5.4 音量条与系统双向同步。
@@ -266,11 +267,11 @@ pub enum Cmd {
     CalendarForget,
     /// 选择 .ics 文件导入本机日程。
     CalendarImport,
-    /// 重启贾维斯（切换渲染方式后生效）。
+    /// 重启栖屿（切换渲染方式后生效）。
     RestartApp,
 }
 
-pub use jarvis_ui::glass_shape::{blur_pieces, BlurPiece, GlassShape};
+pub use qiyu_ui::glass_shape::{blur_pieces, BlurPiece, GlassShape};
 
 pub struct FrameOut {
     /// 原生窗口应保留的可见区域（相对 `win` 左上角）。
@@ -335,7 +336,7 @@ impl FrameOut {
     }
 }
 
-pub(crate) use jarvis_features::focus::{Phase, Pomo};
+pub(crate) use qiyu_features::focus::{Phase, Pomo};
 
 /// 本地歌词（酷狗、汽水）每 5 秒复查，最多约 1 分钟；网络失败每 30 秒重试，最多约 5 分钟。手动点重试会重新计数。
 const NATIVE_RETRIES:u32=12;
@@ -1467,12 +1468,12 @@ impl App {
 
     /// 录制/截图用的邮件样例（只在 `record` feature 下编译）。
     ///
-    /// `JARVIS_MAIL_DEMO=1|code` 面板带验证码，`=list` 只列邮件，`=fail` 用假授权码走一次
+    /// `QIYU_MAIL_DEMO=1|code` 面板带验证码，`=list` 只列邮件，`=fail` 用假授权码走一次
     /// 「测试连接失败」，方便在没有真实邮箱时验收失败路径。
     #[cfg(feature = "record")]
     pub fn mail_demo(&mut self) {
         use mail::{Account, Item, Provider, Status};
-        let mode = std::env::var("JARVIS_MAIL_DEMO").unwrap_or_default();
+        let mode = std::env::var("QIYU_MAIL_DEMO").unwrap_or_default();
         self.settings_tab = 7;
         if mode == "fail" {
             self.mail.form.provider = Provider::Qq;
@@ -1556,11 +1557,11 @@ impl App {
 
     /// 录制/截图用的日程样例（只在 `record` feature 下编译）。
     ///
-    /// `JARVIS_CAL_DEMO=paste|fail|connected|alert`。
+    /// `QIYU_CAL_DEMO=paste|fail|connected|alert`。
     #[cfg(feature = "record")]
     pub fn calendar_demo(&mut self) {
         use calendar::Provider;
-        let mode = std::env::var("JARVIS_CAL_DEMO").unwrap_or_default();
+        let mode = std::env::var("QIYU_CAL_DEMO").unwrap_or_default();
         self.calendar.form.provider = Provider::Feishu;
         self.calendar.form.username = "demo***@feishu.example".into();
         self.settings_tab = 8;
@@ -2195,7 +2196,10 @@ impl App {
     pub(crate) fn pet_enabled(&self)->bool {self.settings.pet && !self.effective_minimal() && !self.side()}
     pub(crate) fn pet_space(&self)->f32 {if self.pet_enabled(){44.0}else{0.0}}
     fn lyric_focus_space(&self)->f32 {if self.pomo.running{crate::focus_bar::LYRIC_WIDTH+10.0}else{0.0}}
-    fn lyric_bar_width(&self)->f32 {LYRIC_BAR_W+if self.pet_enabled(){48.0}else{0.0}+self.lyric_focus_space()}
+    fn lyric_content_width(&self)->f32 {LYRIC_BAR_W+if self.pet_enabled(){48.0}else{0.0}}
+    fn lyric_bar_width(&self)->f32 {self.lyric_content_width()+self.lyric_focus_space()}
+    /// 歌词、封面和猫共用同一条排版轨道，专注计时器出现时也不各猜左边缘。
+    fn lyric_rail_width(&self)->f32 {self.w.pos.max(self.lyric_content_width())}
     pub(crate) fn notice_size(&self,a:&Alert)->(f32,f32) {
         if matches!(a.source, crate::extras::AlertSource::MailCode(..)) { return (270.0,60.0); }
         let compact_chat=a.notification.is_some() && a.messenger().is_some() && (self.compact_notices() || self.effective_minimal());
@@ -2417,9 +2421,10 @@ impl App {
         if let Some(day)=resident_day.as_ref() {
             let clock=self.settings.show_clock.then(||self.settings.clock_text(&env.clock));
             layout.set_clock_width(day.group_width(&ctx,clock.as_deref()));
-        }else {
-            if self.settings.clock_period!=0 {layout.widen_clock(40.0);}
-            if self.settings.clock_seconds {layout.widen_clock(24.0);}
+        }else if self.settings.show_clock {
+            // 固定槽宽会在大字号或有 AM/PM 时让文字向右侧溢出，整排视觉中心因此偏移。
+            let clock=self.settings.clock_text(&env.clock);
+            layout.set_clock_width(paint::clock_width_for(&ctx,&clock,size::PILL_CLOCK));
         }
         if let Some(extra)=self.weather_pill_extra(&ctx){ layout.widen(bar::WEATHER,extra); }
         if resident_day.is_none() && !self.settings.show_clock {layout.hide_clock();}
@@ -2470,8 +2475,8 @@ impl App {
             layout.reorder(&order);
         }
         if self.pet_enabled() {
-            if let Some(a)=self.notice.as_ref().filter(|_|!self.compact_notices()&&!self.open){layout.x[bar::PET]=Some(22.0-(self.notice_size(a).0+self.pet_space())/2.0);}
-            else if self.island_lyrics_active() {layout.x[bar::PET]=Some(60.0-self.lyric_bar_width()/2.0);}
+            if let Some(a)=self.notice.as_ref().filter(|_|!self.compact_notices()&&!self.open){layout.x[bar::PET]=Some(-self.notice_size(a).0/2.0);}
+            else if self.island_lyrics_active() {layout.x[bar::PET]=Some(LYRIC_PET_FROM_LEFT-self.lyric_bar_width()/2.0);}
         }
         let centered=!self.island_lyrics_active() && (self.notice.is_none() || self.open);
         self.resident.step(layout,dt,ctx.style().animation_time>0.0&&bar::animations_enabled(),centered);
@@ -2722,7 +2727,6 @@ impl App {
         let (offset,messenger_rect,notice_rect)=self.bar_parts(win,panel);
         let panel=panel.translate(offset);
         let cx=panel.center().x;
-        self.update_pet(env,cx,panel.top());
         let appear=self.messenger_appear();
         let outside_badge=messenger_rect.filter(|_|appear>0.02);
         let pc = anim::clamp01(p);
@@ -2816,6 +2820,23 @@ impl App {
         let clip = panel.intersect(win);
         let base = Card::new(ui, origin, clip);
         self.cursor_local = env.cursor.map(|p| base.to_local(p));
+        // 与实际绘制共用同一套槽坐标；DPI、长栏缩放和上下停靠均不另算屏幕偏移。
+        let banner_slot = self.notice.is_some() && !self.compact_notices() && !self.open;
+        let pet_fit = if banner_slot { 1.0 } else { lerp(self.resident_fit(), 1.0, pc) };
+        let pet_y = if banner_slot { (h.min(self.base_size().1) - BAR_H).max(0.0) * 0.5 } else { 0.0 };
+        let pet_card = base.shifted(0.0, pet_y).scaled(cx-origin.x, BAR_H * 0.5, pet_fit);
+        let pet_offset = if banner_slot {
+            // 用当前横幅的左边缘，不等弹簧追上最终宽度。
+            (self.pet_space() - panel.width()) * 0.5
+        } else if self.island_lyrics_active() && !self.open {
+            // 与下方歌词/封面使用同一条正在变化的左边缘。
+            LYRIC_PET_FROM_LEFT - self.lyric_rail_width() * 0.5
+        } else { self.resident.position(bar::PET) };
+        let room = (panel.width() / pet_fit - qiyu_ui::mascot::SLOT_WIDTH).max(0.0) * 0.5;
+        let pet_x = cx-origin.x + pet_offset.clamp(-room, room);
+        let [eye_x, eye_y] = self.settings.mascot_avatar.eyes_in_slot();
+        let pointer = env.cursor.map(|p| pet_card.to_local(p) - Pos2::new(pet_x+eye_x, eye_y));
+        self.update_pet(env, pointer);
 
         let mut top_bar_notice=None;
         let notification_banner=self.notice.as_ref().is_some_and(|a|a.notification.is_some()&&a.messenger().is_some());
@@ -2903,10 +2924,7 @@ impl App {
         }
         let pet_alpha=self.pet_a*(1.0-smoothstep(0.0,0.3,pc));
         if pet_alpha>0.004 && !minimal_pill {
-            let y=(h.min(self.base_size().1)-BAR_H).max(0.0)/2.0;
-            // 吉祥物跟随皮肤换色：浅色底上变成深色版本，保持清晰。
-            let fit=if self.notice.is_some(){1.0}else{self.resident_fit()};
-            self.pet.draw(&base.scaled(cx-origin.x,15.0,fit).shifted(0.0,y).faded(pet_alpha),cx-origin.x+self.resident.position(bar::PET),self.t,palette);
+            self.pet.draw(&pet_card.faded(pet_alpha), pet_x, self.t, palette, self.settings.mascot_avatar);
         }
         let previous_scroll=self.content_scroll.take();
         #[cfg(feature="sdk-js")]
@@ -4008,8 +4026,8 @@ impl App {
         let lyric_alpha=if self.island_lyrics_active() {1.0-smoothstep(0.0,0.35,p)}else{0.0};
         if let Some(galley)=self.island_lyric_layout.clone().filter(|_|lyric_alpha>0.003) {
             let c=base.faded(lyric_alpha);
-            let content_width=self.lyric_bar_width()-self.lyric_focus_space();
-            let width=self.w.pos.max(content_width);
+            let content_width=self.lyric_content_width();
+            let width=self.lyric_rail_width();
             let left=local_cx-width/2.0;
             let center_y=BAR_H/2.0;
             if let Some((image,texture))=&self.music_artwork {
@@ -4090,7 +4108,8 @@ impl App {
         if show_battery {paint::battery(&base.faded(lerp(layout.clearance(bar::BATTERY),1.0,m)), bpos.0, bpos.1, env.battery, env.charging, bk);}
 
         // 时钟：两个字号沿同一路径交叉淡化，避免逐帧换字号
-        let cpos = (lerp(pcx, hc, m), lerp(21.0, 23.0, m));
+        let pill_baseline = paint::clock_baseline(base, BAR_H * 0.5, size::PILL_CLOCK);
+        let cpos = (lerp(pcx, hc, m), lerp(pill_baseline, 23.0, m));
         let a_pill = (1.0 - smoothstep(0.25, 0.6, m)) * clock_clearance;
         let a_head = smoothstep(0.35, 0.75, m);
         if self.settings.show_clock && a_pill > 0.0 {
@@ -4227,15 +4246,14 @@ impl App {
         if reveal>0.004 {self.shared_header(&base.faded(reveal),base.origin.x+PW/2.0,1.0,reveal,env,None);}
     }
 
-    fn update_pet(&mut self, env: &Env, cx: f32, top:f32) {
-        let cx=cx+self.resident.position(bar::PET);
+    fn update_pet(&mut self, env: &Env, pointer: Option<Vec2>) {
         let idle = self.idle_for();
         if self.pet.last_idle >= self.opts.pet_idle && idle < 1.0
             && matches!(self.pet.state, PetState::Dozing | PetState::Sleeping) {
             self.pet.waking_until = self.t + 2.2;
         }
         self.pet.last_idle = idle;
-        self.pet.hovered = env.cursor.is_some_and(|p| (p.x-cx).abs() <= BAR_W/2.0+24.0 && (top..top+70.0).contains(&p.y));
+        self.pet.hovered = pointer.is_some_and(|d| d.x.abs() <= 58.0 && d.y.abs() < 55.0);
         self.pet.worried = self.settings.show_battery && env.battery.is_some_and(|v|v<=20) && !env.charging || env.network == Some(false);
         let allowed = self.pet_enabled();
         if !allowed { self.pet.reaction = None; self.pet.waking_until = 0.0; self.pet.expressions.clear(); }
@@ -4245,9 +4263,7 @@ impl App {
         let visible = available && self.pet_a > 0.7 && self.progress() < 0.1;
         self.pet.advance(self.dt, visible);
         let state = self.pet_state();
-        let gaze = env.cursor.map(|p| [((p.x-cx)/28.0).clamp(-3.0,3.0), ((p.y-top-15.0)/40.0).clamp(-1.0,1.5)])
-            .unwrap_or([(self.t as f32 * 0.35).sin()*0.8, 0.0]);
-        self.pet.step(state, self.t, self.dt, gaze, visible);
+        self.pet.step(state, self.t, self.dt, pointer.map(|d| [d.x, d.y]), visible);
     }
 
     // ---------------------------------------------------------------
@@ -4438,7 +4454,7 @@ impl App {
             // 详情页的标题带返回箭头，由页面自己画。
             BLUETOOTH_PAGE if self.wireless_focus.is_some() && self.wireless_devices.len()>1 => return,
             BLUETOOTH_PAGE => (crate::tr!("无线", "Wireless "), crate::tr!("设备", "Devices"), theme::CYAN),
-            _ => (crate::tr!("贾维斯", "Jarvis "), crate::tr!("设置", "Settings"), theme::WHITE),
+            _ => (crate::tr!("栖屿", "Qiyu "), crate::tr!("设置", "Settings"), theme::WHITE),
         };
         let wa = c.text(15.0, base, a, size::TITLE, W::Bold, theme::WHITE, H::Left);
         if !b.is_empty() {

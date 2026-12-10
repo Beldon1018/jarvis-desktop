@@ -7,23 +7,25 @@
 1. 用版本脚本同时更新 `Cargo.toml` 和 Windows 资源版本：
 
 ```bash
-python3 scripts/bump-version.py 0.1.2
+python3 scripts/bump-version.py 0.1.3
 ```
 
-2. 提交并推送代码
-3. 创建与版本一致的标签并推送：
+2. 同步更新 `CHANGELOG.md` 与 `.github/RELEASE_NOTES.md` 中本次变化和下载文件名。
+
+3. 提交并推送代码
+4. 主分支 CI 通过后，创建与版本一致的标签并推送：
 
 ```bash
-git tag v0.1.2
+git tag v0.1.3
 git push origin main
-git push origin v0.1.2
+git push origin v0.1.3
 ```
 
 标签必须以 `v` 开头，并且和 `Cargo.toml` 的版本完全一致。工作流会构建：
 
-- `Jarvis.dmg`
-- `Jarvis-Setup-v0.1.2-x64.exe`
-- `Jarvis-v0.1.2-windows-x64.zip`
+- `Qiyu.dmg`
+- `Qiyu-Setup-v0.1.3-x64.exe`
+- `Qiyu-v0.1.3-windows-x64.zip`
 - macOS、Windows 和合并后的 SHA-256 文件
 
 ## 手动触发
@@ -34,7 +36,7 @@ git push origin v0.1.2
 
 输入：
 
-- `tag`：已有版本标签，或从当前提交创建的新标签，例如 `v0.1.2`
+- `tag`：已有版本标签，或从当前提交创建的新标签，例如 `v0.1.3`
 - `draft`：是否创建草稿 Release
 
 工作流会先校验标签和 `Cargo.toml` 版本是否一致，然后并行构建两个平台。
@@ -55,7 +57,7 @@ git push origin v0.1.2
 ### Windows
 
 - 使用 `windows-latest` 和 MSVC toolchain
-- 构建 `jarvis.exe` 与 `jarvis-codex-adapter.exe`
+- 构建 `qiyu.exe` 与 `qiyu-codex-adapter.exe`
 - 构建内置电量组件
 - 使用 NSIS 生成安装器
 - 生成便携 ZIP
@@ -85,7 +87,7 @@ permissions:
 
 ## 已验证记录
 
-2026-12-06 的手动发布测试成功完成：
+2026-12-06 的手动发布测试使用更名前的产物名称；这是历史记录，不代表新品牌已发布或已通过 macOS 实机验证：
 
 - macOS Universal DMG 构建、签名检查和 DMG 校验通过
 - Windows EXE、NSIS 安装器和便携 ZIP 构建成功

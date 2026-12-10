@@ -8,42 +8,48 @@ try {
     # 用 CARGO_ENCODED_RUSTFLAGS（\x1f 分隔）避免路径里的空格被拆开；它会覆盖 .cargo/config.toml 的 rustflags，所以带上 crt-static。
     $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
     $targetDirectory = if ($env:CARGO_TARGET_DIR) { [IO.Path]::GetFullPath($env:CARGO_TARGET_DIR) } else { Join-Path $projectRoot 'target' }
-    $privatePaths = @($targetDirectory, $projectRoot, $cargoHome, $env:USERPROFILE) | Where-Object { $_ } | Select-Object -Unique
-    $env:CARGO_ENCODED_RUSTFLAGS = @('-C', 'target-feature=+crt-static', "--remap-path-prefix=$cargoHome=cargo", "--remap-path-prefix=$projectRoot=jarvis", '-C', 'link-arg=/PDBALTPATH:%_PDB%') -join [char]0x1f
+    # Cross-crate panic locations may point into rustup's optional rust-src component,
+    # even when the workspace and registry have already been remapped.
+    $sysroot = (rustc +stable-x86_64-pc-windows-msvc --print sysroot | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or !$sysroot) { throw 'Cannot locate the release Rust sysroot' }
+    $rustSources = Join-Path $sysroot 'lib\rustlib\src\rust'
+    $privatePaths = @($targetDirectory, $projectRoot, $cargoHome, $sysroot, $env:USERPROFILE) | Where-Object { $_ } | Select-Object -Unique
+    $env:CARGO_ENCODED_RUSTFLAGS = @('-C', 'target-feature=+crt-static', "--remap-path-prefix=$env:USERPROFILE=home", "--remap-path-prefix=$sysroot=rust-toolchain", "--remap-path-prefix=$rustSources=/rustc/std", "--remap-path-prefix=$cargoHome=cargo", "--remap-path-prefix=$projectRoot=qiyu", '-C', 'link-arg=/PDBALTPATH:%_PDB%') -join [char]0x1f
     if ($env:CARGO_TARGET_DIR) { $env:CARGO_ENCODED_RUSTFLAGS += [string][char]0x1f + "--remap-path-prefix=$targetDirectory=target" }
     if (-not $SkipBuild) {
         if (-not $env:CARGO_BUILD_JOBS) { $env:CARGO_BUILD_JOBS = '2' }
         # QuickJS 的 C 断言使用宽字符源文件名，MSVC 要单独去掉构建目录前缀。
         $originalCL = $env:CL
-        $originalTestBuild = $env:JARVIS_TEST_BUILD
-        $originalBundledHalo = $env:JARVIS_BUNDLED_HALO
+        $originalTestBuild = $env:QIYU_TEST_BUILD
+        $originalBundledHalo = $env:QIYU_BUNDLED_HALO
         try {
-            Remove-Item Env:JARVIS_TEST_BUILD -ErrorAction SilentlyContinue
+            Remove-Item Env:QIYU_TEST_BUILD -ErrorAction SilentlyContinue
             if (!$HaloExecutable) {
                 $haloOutput = Join-Path $targetDirectory 'halo-battery'
                 & (Join-Path $projectRoot 'vendor/halo-battery/build.ps1') -OutputDirectory $haloOutput | Out-Host
                 if ($LASTEXITCODE -ne 0) { throw '无线电量组件构建失败' }
-                $HaloExecutable = Join-Path $haloOutput 'dist/jarvis-halo.exe'
+                $HaloExecutable = Join-Path $haloOutput 'dist/qiyu-halo.exe'
             }
-            $env:JARVIS_BUNDLED_HALO = (Get-Item -LiteralPath $HaloExecutable).FullName
+            $env:QIYU_BUNDLED_HALO = (Get-Item -LiteralPath $HaloExecutable).FullName
             $trimFlags = $privatePaths | ForEach-Object { '"/d1trimfile:' + $_ + '"' }
             $env:CL = (@($originalCL) + $trimFlags) -join ' '
-            cargo +stable-x86_64-pc-windows-msvc build --locked --release --bin jarvis --bin jarvis-codex-adapter --target x86_64-pc-windows-msvc
+            cargo +stable-x86_64-pc-windows-msvc build --locked --release --bin qiyu --bin qiyu-codex-adapter --target x86_64-pc-windows-msvc
             if ($LASTEXITCODE -ne 0) { throw 'Release build failed' }
         } finally {
             $env:CL = $originalCL
-            $env:JARVIS_TEST_BUILD = $originalTestBuild
-            $env:JARVIS_BUNDLED_HALO = $originalBundledHalo
+            $env:QIYU_TEST_BUILD = $originalTestBuild
+            $env:QIYU_BUNDLED_HALO = $originalBundledHalo
         }
     }
     if (-not $Executable) {
-        $Executable = Join-Path $targetDirectory 'x86_64-pc-windows-msvc\release\jarvis.exe'
+        $Executable = Join-Path $targetDirectory 'x86_64-pc-windows-msvc\release\qiyu.exe'
     }
     $binary = Get-Item -LiteralPath $Executable
-    $adapter = Get-Item -LiteralPath (Join-Path $targetDirectory 'x86_64-pc-windows-msvc\release\jarvis-codex-adapter.exe')
+    $adapter = Get-Item -LiteralPath (Join-Path $targetDirectory 'x86_64-pc-windows-msvc\release\qiyu-codex-adapter.exe')
     foreach ($program in @($binary, $adapter)) {
         & (Join-Path $PSScriptRoot 'check-runtime.ps1') -Executable $program.FullName
         if ($program.VersionInfo.FileVersion -ne $version -and $program.VersionInfo.FileVersion -ne "$version.0") { throw "$($program.Name) 的版本不匹配" }
+        if ($program.VersionInfo.OriginalFilename -cne $program.Name -or $program.VersionInfo.ProductName -cne '栖屿 Qiyu') { throw "$($program.Name) 的产品名或原始文件名不匹配" }
         $bytes = [IO.File]::ReadAllBytes($program.FullName)
         foreach ($encoding in @([Text.Encoding]::UTF8, [Text.Encoding]::Unicode)) {
             $content = $encoding.GetString($bytes).Replace('/', '\')
@@ -59,22 +65,22 @@ try {
         else { $NsisCompiler = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe' }
     }
     if (-not (Test-Path -LiteralPath $NsisCompiler)) { throw 'NSIS compiler not found; install NSIS or pass -NsisCompiler' }
-    $packageName = "Jarvis-v$version-windows-x64"
+    $packageName = "Qiyu-v$version-windows-x64"
     if (-not $OutputDirectory) { $OutputDirectory = Join-Path $projectRoot 'dist' }
     $outputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
     $stagingDirectory = Join-Path $outputDirectory $packageName
     if (Test-Path -LiteralPath $stagingDirectory) { throw 'Package directory already exists' }
     New-Item -ItemType Directory -Path $stagingDirectory -Force | Out-Null
-    Copy-Item -LiteralPath $binary.FullName -Destination (Join-Path $stagingDirectory 'jarvis.exe')
+    Copy-Item -LiteralPath $binary.FullName -Destination (Join-Path $stagingDirectory 'qiyu.exe')
     Copy-Item -LiteralPath $adapter.FullName -Destination $stagingDirectory
     # ZIP 保留给免安装使用和应用内更新；普通用户只需下载安装 EXE。
     @('LICENSE','THIRD_PARTY_NOTICES.txt') | ForEach-Object {
         Copy-Item -LiteralPath (Join-Path $projectRoot $_) -Destination $stagingDirectory -Recurse
     }
-    # 免安装包没有开始菜单：附带一个只调用 jarvis.exe --collect-diagnostics 的 cmd，贾维斯打不开时双击收集。
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'installer\收集贾维斯诊断.cmd') -Destination $stagingDirectory
-    $setup = Join-Path $outputDirectory "Jarvis-Setup-v$version-x64.exe"
-    & $NsisCompiler /V2 /WX "/DAPP_VERSION=$version" "/DPROJECT_DIR=$projectRoot" "/DSOURCE_EXE=$($binary.FullName)" "/DOUTPUT_FILE=$setup" (Join-Path $projectRoot 'installer\setup.nsi')
+    # 免安装包没有开始菜单：附带一个只调用 qiyu.exe --collect-diagnostics 的 cmd，栖屿打不开时双击收集。
+    Copy-Item -LiteralPath (Join-Path $projectRoot 'installer\收集栖屿诊断.cmd') -Destination $stagingDirectory
+    $setup = Join-Path $outputDirectory "Qiyu-Setup-v$version-x64.exe"
+    & $NsisCompiler /V2 /WX "/DAPP_VERSION=$version" "/DPROJECT_DIR=$projectRoot" "/DSOURCE_EXE=$($binary.FullName)" "/DSOURCE_ADAPTER=$($adapter.FullName)" "/DOUTPUT_FILE=$setup" (Join-Path $projectRoot 'installer\setup.nsi')
     if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
     $archive = Join-Path $outputDirectory "$packageName.zip"
     Compress-Archive -LiteralPath $stagingDirectory -DestinationPath $archive

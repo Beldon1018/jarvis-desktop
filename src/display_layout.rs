@@ -110,11 +110,11 @@ impl Display {
 }
 
 #[cfg(windows)]
-pub fn invalidate_refresh_rates() { jarvis_windows::display::invalidate_refresh_rates(); }
+pub fn invalidate_refresh_rates() { qiyu_windows::display::invalidate_refresh_rates(); }
 
 #[cfg(windows)]
 pub fn connected()->Vec<Display>{
-    jarvis_windows::display::connected().into_iter().map(|display|{
+    qiyu_windows::display::connected().into_iter().map(|display|{
         let name_suffix=if display.device_name.is_empty(){String::new()}else{format!(" · {}",display.device_name)};
         let primary_suffix=if display.primary{crate::tr!(" · 主屏", " · Primary")}else{""};
         let label=crate::tr!("显示器 {}{} · {} × {}{}", "Display {}{} · {} × {}{}";
@@ -129,17 +129,17 @@ pub fn connected()->Vec<Display>{
 
 #[cfg(target_os = "macos")]
 pub fn connected()->Vec<Display>{
-    jarvis_macos::display::connected().into_iter().map(Display::from).collect()
+    qiyu_macos::display::connected().into_iter().map(Display::from).collect()
 }
 
-impl From<jarvis_platform::display::DisplayRect> for Bounds {
-    fn from(value: jarvis_platform::display::DisplayRect) -> Self {
+impl From<qiyu_platform::display::DisplayRect> for Bounds {
+    fn from(value: qiyu_platform::display::DisplayRect) -> Self {
         Self { left: value.left, top: value.top, right: value.right, bottom: value.bottom }
     }
 }
 
-impl From<jarvis_platform::display::DisplayInfo> for Display {
-    fn from(value: jarvis_platform::display::DisplayInfo) -> Self {
+impl From<qiyu_platform::display::DisplayInfo> for Display {
+    fn from(value: qiyu_platform::display::DisplayInfo) -> Self {
         Self {
             id: value.id,
             label: value.label,
@@ -556,7 +556,7 @@ mod tests {
     }
 }
 
-/// 只有贾维斯所在屏幕的前台全屏窗口才触发隐藏。
+/// 只有栖屿所在屏幕的前台全屏窗口才触发隐藏。
 pub fn hide_for_fullscreen(enabled:bool,fullscreen:Option<Bounds>,island:Option<Bounds>)->bool {
     enabled && fullscreen.is_some() && fullscreen==island
 }
@@ -583,19 +583,19 @@ mod fullscreen_tests {
 /// 系统显示器适配器：保留现有平台实现，向新的平台协议暴露纯快照。
 pub struct SystemDisplays;
 
-impl jarvis_platform::display::DisplayProvider for SystemDisplays {
-    fn displays(&self) -> Result<Vec<jarvis_platform::display::DisplayInfo>, jarvis_platform::PlatformError> {
+impl qiyu_platform::display::DisplayProvider for SystemDisplays {
+    fn displays(&self) -> Result<Vec<qiyu_platform::display::DisplayInfo>, qiyu_platform::PlatformError> {
         Ok(connected().into_iter().map(Into::into).collect())
     }
 }
 
-impl From<Bounds> for jarvis_platform::display::DisplayRect {
+impl From<Bounds> for qiyu_platform::display::DisplayRect {
     fn from(value: Bounds) -> Self {
         Self { left: value.left, top: value.top, right: value.right, bottom: value.bottom }
     }
 }
 
-impl From<Display> for jarvis_platform::display::DisplayInfo {
+impl From<Display> for qiyu_platform::display::DisplayInfo {
     fn from(value: Display) -> Self {
         Self {
             id: value.id,
@@ -625,7 +625,7 @@ mod platform_adapter_tests {
             dpi: 144,
             refresh_millihertz: 60_000,
         };
-        let snapshot: jarvis_platform::display::DisplayInfo = display.into();
+        let snapshot: qiyu_platform::display::DisplayInfo = display.into();
         assert_eq!(snapshot.id, "screen-a");
         assert_eq!(snapshot.bounds.left, -1920);
         assert_eq!(snapshot.work_area.top, 25);

@@ -1,4 +1,4 @@
-//! 贾维斯表情：按场景播放，隐藏时暂停，日常动作之间留出安静时间。
+//! 栖屿表情：按场景播放，隐藏时暂停，日常动作之间留出安静时间。
 //! 每个表情单独一张 144×1440 的序列图（16 帧 × 3 倍密度），只解码、上传正在播放的那一张，播完即释放。
 use crate::pet::PetState;
 use crate::paint::Card;
@@ -49,7 +49,8 @@ pub(crate) struct Expressions {
     clip:Option<(Expression,f32)>,
     wait:f32,
     cooldown:f32,
-    hovered:bool,
+    hover_for:f32,
+    ambient:bool,
     next:[usize;4],
     /// 正在播放的表情序列图；换表情或换皮肤时原地替换内容，播完释放。
     sheet:Option<(Expression,Option<Palette>,TextureHandle)>,
@@ -59,7 +60,7 @@ pub(crate) struct Expressions {
 
 impl Default for Expressions {
     fn default()->Self {
-        Self{clip:None,wait:8.0,cooldown:0.0,hovered:false,next:[0;4],sheet:None,
+        Self{clip:None,wait:8.0,cooldown:0.0,hover_for:0.0,ambient:false,next:[0;4],sheet:None,
             #[cfg(feature="sdk-js")]
             plugin_sheets:None,
         }
@@ -86,9 +87,17 @@ impl Expressions {
     }
 
     pub fn current(&self)->Option<Expression> {self.clip.map(|clip|clip.0)}
-    pub fn play(&mut self,expression:Expression) {self.clip=Some((expression,0.0));}
-    pub fn play_at(&mut self,expression:Expression,time:f32) {self.clip=Some((expression,time));}
-    pub fn clear(&mut self) {self.clip=None;self.wait=8.0;self.cooldown=0.0;self.hovered=false;self.sheet=None;}
+    /// 自动问候与待机用猫自己的五官；指定的表情、音乐和插件图集照旧播放。
+    pub fn cat_ambient(&self) -> Option<(Expression, f32)> {
+        let clip = self.clip.filter(|_| self.ambient)?;
+        #[cfg(feature="sdk-js")]
+        if self.plugin_sheets.as_ref().is_some_and(|s| s[clip.0 as usize].is_some()) { return None; }
+        Some(clip)
+    }
+    fn play_ambient(&mut self, expression:Expression) {self.play(expression);self.ambient=true;}
+    pub fn play(&mut self,expression:Expression) {self.play_at(expression,0.0);}
+    pub fn play_at(&mut self,expression:Expression,time:f32) {self.ambient=false;self.clip=Some((expression,time));}
+    pub fn clear(&mut self) {self.clip=None;self.ambient=false;self.wait=8.0;self.cooldown=0.0;self.hover_for=0.0;self.sheet=None;}
     fn choose(&mut self,bucket:usize,pool:&[Expression])->Expression {
         let expression=pool[self.next[bucket]%pool.len()];self.next[bucket]=self.next[bucket].wrapping_add(1);expression
     }
@@ -103,22 +112,24 @@ impl Expressions {
     }
     pub fn step(&mut self,state:PetState,dt:f32,visible:bool) {
         use Expression::*;
-        if !visible {return;}
+        if !visible { self.hover_for=0.0; return; }
         if !matches!(state,PetState::Awake|PetState::Curious|PetState::Happy|PetState::Satisfied) {self.clear();return;}
         self.cooldown=(self.cooldown-dt).max(0.0);
         if let Some((expression,time))=&mut self.clip {
             *time+=dt;
             if *time>=expression.duration() {self.clip=None;self.sheet=None;self.wait=22.0+(self.next[0]%4) as f32*3.0;}
         }
-        let hovered=state==PetState::Curious;
-        if hovered && !self.hovered && self.cooldown<=0.0 && self.clip.is_none() {
-            let expression=self.choose(1,&[Wink,Blush,SideGlance,ShyPeek]);self.play(expression);self.cooldown=18.0;
+        // 短暂路过只竖耳；持续驻足时才在探头之后补一个招呼，而非到达第一帧就盖住猫眼。
+        const GREET_AFTER: f32 = 1.25;
+        let before = self.hover_for;
+        self.hover_for = if state==PetState::Curious { (before+dt).min(GREET_AFTER) } else { 0.0 };
+        if before<GREET_AFTER && self.hover_for>=GREET_AFTER && self.cooldown<=0.0 && self.clip.is_none() {
+            let expression=self.choose(1,&[Wink,Blush,SideGlance,ShyPeek]);self.play_ambient(expression);self.cooldown=18.0;
         }
-        self.hovered=hovered;
         if state==PetState::Awake && self.clip.is_none() && crate::bar_layout::animations_enabled() {
             self.wait-=dt;
             if self.wait<=0.0 {
-                let expression=self.choose(0,&[Scan,Delighted,Peek,Smug,Search,Giggle,Praised,ShyPeek]);self.play(expression);
+                let expression=self.choose(0,&[Scan,Delighted,Peek,Smug,Search,Giggle,Praised,ShyPeek]);self.play_ambient(expression);
             }
         }
     }
@@ -132,7 +143,7 @@ impl Expressions {
             if let Some(palette)=palette {for pixel in &mut image.pixels {if pixel.a()>0 {*pixel=crate::skin_paint::map_color(*pixel,&palette);}}}
             if let Some((previous,previous_palette,texture))=&mut self.sheet {*previous=expression;*previous_palette=palette;texture.set(image,egui::TextureOptions::LINEAR);}
             else {
-                let texture=c.ui.ctx().load_texture("jarvis-expressions",image,egui::TextureOptions::LINEAR);
+                let texture=c.ui.ctx().load_texture("qiyu-expressions",image,egui::TextureOptions::LINEAR);
                 crate::skin_paint::mark_colored(texture.id());self.sheet=Some((expression,palette,texture));
             }
         }
@@ -171,7 +182,7 @@ mod tests {
             }
         }
         for _ in 0..4 {
-            expressions.clear();expressions.step(PetState::Curious,0.1,true);seen.insert(expressions.current().unwrap() as usize);
+            expressions.clear();expressions.step(PetState::Curious,1.3,true);seen.insert(expressions.current().unwrap() as usize);
         }
         for state in [PetState::Happy,PetState::Happy,PetState::Happy,PetState::Happy,PetState::Satisfied,PetState::Satisfied] {
             expressions.react(state);seen.insert(expressions.current().unwrap() as usize);
@@ -185,12 +196,13 @@ mod tests {
         let mut expressions=Expressions::default();expressions.react(PetState::Happy);
         expressions.step(PetState::Happy,30.0,false);assert_eq!(expressions.clip.unwrap().1,0.0);
         expressions.step(PetState::Happy,1.0,true);assert_eq!(expressions.clip.unwrap().1,1.0);
-        expressions.clear();expressions.step(PetState::Curious,0.1,true);let first=expressions.current().unwrap();
+        expressions.clear();expressions.step(PetState::Curious,0.15,true);assert!(expressions.current().is_none());
+        expressions.step(PetState::Awake,0.1,true);expressions.step(PetState::Curious,1.3,true);let first=expressions.current().unwrap();
         for _ in 0..50 {expressions.step(PetState::Curious,0.1,true);}
         expressions.step(PetState::Awake,0.1,true);expressions.step(PetState::Curious,0.1,true);
         assert!(expressions.current().is_none(),"快速反复经过不能一直重播互动");
         for _ in 0..180 {expressions.step(PetState::Curious,0.1,true);}
-        expressions.step(PetState::Awake,0.1,true);expressions.step(PetState::Curious,0.1,true);
+        expressions.step(PetState::Awake,0.1,true);expressions.step(PetState::Curious,1.3,true);
         assert_ne!(expressions.current().unwrap(),first);
     }
     #[test]

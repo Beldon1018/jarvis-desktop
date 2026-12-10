@@ -12,7 +12,7 @@ use std::{
 };
 use url::Url;
 
-const REPOSITORY_PATH: &str = "/updates.invalid/jarvis/components";
+const REPOSITORY_PATH: &str = "/updates.invalid/qiyu/components";
 const MANIFEST_LIMIT: u64 = 1024;
 const MAX_SIZE: u64 = 96 * 1024 * 1024;
 const RECEIPT: &str = "component.json";
@@ -80,7 +80,7 @@ impl Component {
             component.state.lock().unwrap_or_else(|e| e.into_inner()).checking_cache = true;
             let probe = component.clone();
             if std::thread::Builder::new()
-                .name("jarvis-battery-cache-version".into())
+                .name("qiyu-battery-cache-version".into())
                 .spawn(move || {
                     let result = cached(&probe.cache_directory(), &AtomicBool::new(false));
                     let mut state = probe.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -161,7 +161,7 @@ impl Component {
 
     fn cache_directory(&self) -> PathBuf {
         if bundled_asset().is_some() {
-            // 为随本体分发的版本保留独立缓存，回退到旧版贾维斯时还能使用原有组件。
+            // 为随本体分发的版本保留独立缓存，回退到旧版栖屿时还能使用原有组件。
             self.directory.join(BUNDLED_VERSION)
         } else {
             self.directory.clone()
@@ -182,7 +182,7 @@ impl Component {
         };
         let component = self.clone();
         let result = std::thread::Builder::new()
-            .name("jarvis-battery-component".into())
+            .name("qiyu-battery-component".into())
             .spawn(move || {
                 let directory = component.cache_directory();
                 let prepared = prepare_component(&directory, &work, allow_download, refresh);
@@ -288,7 +288,7 @@ fn read_manifest(reader: impl Read) -> Result<(ComponentVersion, Package), &'sta
         hash: manifest.sha256,
     }
     .package(format!(
-        "https://gitee.com{REPOSITORY_PATH}/releases/download/wireless-battery-v{}/jarvis-halo.exe",
+        "https://gitee.com{REPOSITORY_PATH}/releases/download/wireless-battery-v{}/qiyu-halo.exe",
         manifest.version
     ))
     .ok_or(INVALID)?;
@@ -321,7 +321,7 @@ fn gitee_attachment(url: &Url) -> bool {
         && url
             .path()
             .strip_prefix(REPOSITORY_PATH)
-            .is_some_and(|path| numbered_file(path, "/attach_files/", "/download/jarvis-halo.exe"))
+            .is_some_and(|path| numbered_file(path, "/attach_files/", "/download/qiyu-halo.exe"))
 }
 
 fn redirect_target(resource: Resource, first: &Url, from: &Url, location: &str) -> Option<Url> {
@@ -339,7 +339,7 @@ fn redirect_target(resource: Resource, first: &Url, from: &Url, location: &str) 
         Resource::Asset => {
             gitee_attachment(from)
                 && https_on(&target, "foruda.gitee.com")
-                && numbered_file(target.path(), "/attach_file/", "/jarvis-halo.exe")
+                && numbered_file(target.path(), "/attach_file/", "/qiyu-halo.exe")
         }
     };
     trusted.then_some(target)
@@ -366,7 +366,7 @@ fn request_component(
         }
         let mut request = agent
             .get(url.as_str())
-            .set("User-Agent", concat!("Jarvis/", env!("CARGO_PKG_VERSION")))
+            .set("User-Agent", concat!("Qiyu/", env!("CARGO_PKG_VERSION")))
             .set("Accept", "*/*");
         if manifest {
             request = request.set("Cache-Control", "no-cache");
@@ -390,7 +390,7 @@ fn request_component(
 }
 
 fn binary_path(directory: &Path, package: &Package) -> PathBuf {
-    directory.join(format!("jarvis-halo-{}.exe", package.hash))
+    directory.join(format!("qiyu-halo-{}.exe", package.hash))
 }
 
 // Metadata is keyed to the verified executable hash. Keep the old strict
@@ -464,9 +464,9 @@ fn download(
 }
 
 fn bundled_asset() -> Option<&'static [u8]> {
-    #[cfg(jarvis_bundled_halo)]
-    return Some(include_bytes!(concat!(env!("OUT_DIR"), "/jarvis-halo.exe")));
-    #[cfg(not(jarvis_bundled_halo))]
+    #[cfg(qiyu_bundled_halo)]
+    return Some(include_bytes!(concat!(env!("OUT_DIR"), "/qiyu-halo.exe")));
+    #[cfg(not(qiyu_bundled_halo))]
     None
 }
 
@@ -504,7 +504,7 @@ fn prepare_component(
 }
 
 fn test_component(cancel: &AtomicBool) -> Result<Option<(PathBuf, Option<ComponentVersion>)>, String> {
-    if option_env!("JARVIS_TEST_BUILD").is_none() {
+    if option_env!("QIYU_TEST_BUILD").is_none() {
         return Ok(None);
     }
     let Some((package, path, mut file)) = preview_asset()? else {
@@ -534,7 +534,7 @@ fn preview_asset() -> Result<Option<(Package, PathBuf, File)>, String> {
     };
     let feed: Feed = serde_json::from_reader(feed.take(4096)).map_err(|_| "本地验收源格式无效")?;
     if !feed.artifact.is_absolute()
-        || feed.artifact.file_name().and_then(|name| name.to_str()) != Some("jarvis-halo.exe")
+        || feed.artifact.file_name().and_then(|name| name.to_str()) != Some("qiyu-halo.exe")
     {
         return Err("本地验收组件路径无效".into());
     }
@@ -635,7 +635,7 @@ mod tests {
     fn airpods_enhancement_requires_both_plugin_and_enhancement_switches() {
         use super::super::compat::{Package, Store};
         let directory=std::env::temp_dir().join(format!(
-            "jarvis-airpods-enhancement-{}-{}",std::process::id(),NEXT_TEMP.fetch_add(1,Ordering::Relaxed),
+            "qiyu-airpods-enhancement-{}-{}",std::process::id(),NEXT_TEMP.fetch_add(1,Ordering::Relaxed),
         ));
         let component=Component::load(directory.clone());
         let store=Store::default().with_component(component.clone());
@@ -644,7 +644,7 @@ mod tests {
         component.set_enabled(true,false,move||{let _=finished.send(());}).unwrap();
         ready.recv_timeout(std::time::Duration::from_secs(3)).unwrap();
         assert!(!store.airpods_enabled());
-        let pack=||Package::parse(br#"{"id":"jarvis.wireless-receivers","api_version":1,"version":"1.0.3","receivers":[]}"#).unwrap();
+        let pack=||Package::parse(br#"{"id":"qiyu.wireless-receivers","api_version":1,"version":"1.0.3","receivers":[]}"#).unwrap();
         store.set(Some(pack()));
         assert!(store.airpods_enabled());
         store.set(None);
@@ -667,7 +667,7 @@ mod tests {
         assert_eq!(package.hash, "a".repeat(64));
         assert_eq!(
             package.url,
-            "https://gitee.com/updates.invalid/jarvis/components/releases/download/wireless-battery-v1.19.1/jarvis-halo.exe"
+            "https://gitee.com/updates.invalid/qiyu/components/releases/download/wireless-battery-v1.19.1/qiyu-halo.exe"
         );
         for (field, invalid) in [
             ("version", json!("v1.19.1")),
@@ -680,7 +680,7 @@ mod tests {
             ("sha256", json!("z".repeat(64))),
             ("size", json!(0)),
             ("size", json!(MAX_SIZE + 1)),
-            ("url", json!("https://example.com/jarvis-halo.exe")),
+            ("url", json!("https://example.com/qiyu-halo.exe")),
         ] {
             let mut changed = value.clone();
             changed[field] = invalid;
@@ -716,9 +716,9 @@ mod tests {
             assert!(raw(&feed, &unexpected).is_none(), "{unexpected}");
         }
 
-        let release = Url::parse(&format!("https://gitee.com{REPOSITORY_PATH}/releases/download/wireless-battery-v1.19.1/jarvis-halo.exe")).unwrap();
-        let attach_path = format!("{REPOSITORY_PATH}/attach_files/123/download/jarvis-halo.exe");
-        let object = "https://foruda.gitee.com/attach_file/456/jarvis-halo.exe?attname=jarvis-halo.exe&token=test&ts=1";
+        let release = Url::parse(&format!("https://gitee.com{REPOSITORY_PATH}/releases/download/wireless-battery-v1.19.1/qiyu-halo.exe")).unwrap();
+        let attach_path = format!("{REPOSITORY_PATH}/attach_files/123/download/qiyu-halo.exe");
+        let object = "https://foruda.gitee.com/attach_file/456/qiyu-halo.exe?attname=qiyu-halo.exe&token=test&ts=1";
         let next = |from, target: &str| redirect_target(Resource::Asset, &release, from, target);
         let attach = next(&release, &attach_path).unwrap();
         let final_url = next(&attach, object).unwrap();
@@ -729,7 +729,7 @@ mod tests {
             attach_path.replace(REPOSITORY_PATH, "/another/repo"),
             attach_path.replace("/123/", "/abc/"),
             attach_path.replace("/123/", "/"),
-            attach_path.replace("jarvis-halo.exe", "other.exe"),
+            attach_path.replace("qiyu-halo.exe", "other.exe"),
             format!("https://untrusted.example{attach_path}"),
         ] {
             assert!(next(&release, &unexpected).is_none(), "{unexpected}");
@@ -738,7 +738,7 @@ mod tests {
             object.replace("/456/", "/456/extra/"),
             object.replace("foruda.gitee.com", "gitee.com"),
             object.replace(".com/", ".com:444/"),
-            object.replace("jarvis-halo.exe?", "another.exe?"),
+            object.replace("qiyu-halo.exe?", "another.exe?"),
         ] {
             assert!(next(&attach, &unexpected).is_none(), "{unexpected}");
         }
@@ -746,9 +746,9 @@ mod tests {
 
     #[test]
     fn optional_battery_requests_each_hop_without_account_credentials() {
-        let release = Url::parse(&format!("https://gitee.com{REPOSITORY_PATH}/releases/download/wireless-battery-v1.19.1/jarvis-halo.exe")).unwrap();
-        let attachment = format!("{REPOSITORY_PATH}/attach_files/123/download/jarvis-halo.exe");
-        let object = "https://foruda.gitee.com/attach_file/456/jarvis-halo.exe?token=fixture";
+        let release = Url::parse(&format!("https://gitee.com{REPOSITORY_PATH}/releases/download/wireless-battery-v1.19.1/qiyu-halo.exe")).unwrap();
+        let attachment = format!("{REPOSITORY_PATH}/attach_files/123/download/qiyu-halo.exe");
+        let object = "https://foruda.gitee.com/attach_file/456/qiyu-halo.exe?token=fixture";
         let steps = [
             (release.to_string(), Some(attachment.clone())),
             (
@@ -814,7 +814,7 @@ mod tests {
     #[test]
     fn optional_battery_default_creates_nothing_and_rejects_tampered_component() {
         let directory = std::env::temp_dir().join(format!(
-            "jarvis-optional-battery-{}-{}",
+            "qiyu-optional-battery-{}-{}",
             std::process::id(),
             NEXT_TEMP.fetch_add(1, Ordering::Relaxed),
         ));
@@ -871,7 +871,7 @@ mod tests {
     #[test]
     #[ignore = "需要在测试二进制旁配置本地验收组件"]
     fn optional_battery_preview_runs_only_after_opt_in() {
-        assert!(option_env!("JARVIS_TEST_BUILD").is_some());
+        assert!(option_env!("QIYU_TEST_BUILD").is_some());
         assert!(preview_asset().unwrap().is_some());
         verify_installation(std::time::Duration::from_secs(25));
     }
@@ -880,13 +880,13 @@ mod tests {
     #[ignore = "需要连接已公开发布电量组件的 Gitee 仓库"]
     fn optional_battery_gitee_installs_and_runs_only_after_opt_in() {
         assert!(
-            option_env!("JARVIS_TEST_BUILD").is_none(),
+            option_env!("QIYU_TEST_BUILD").is_none(),
             "请使用正式构建参数"
         );
         verify_installation(std::time::Duration::from_secs(90));
     }
 
-    #[cfg(jarvis_bundled_halo)]
+    #[cfg(qiyu_bundled_halo)]
     #[test]
     fn optional_battery_bundled_installs_and_runs_only_after_opt_in() {
         verify_installation(std::time::Duration::from_secs(25));
@@ -895,7 +895,7 @@ mod tests {
     fn install_for_test(download_timeout: std::time::Duration) -> (Component, PathBuf) {
         use std::sync::mpsc;
         let directory = std::env::temp_dir().join(format!(
-            "jarvis-battery-install-{}-{}",
+            "qiyu-battery-install-{}-{}",
             std::process::id(),
             NEXT_TEMP.fetch_add(1, Ordering::Relaxed),
         ));
@@ -956,7 +956,7 @@ mod tests {
             vec![Receiver {
                 vid: 1,
                 pid: 2,
-                usb_instance: r"USB\VID_0001&PID_0002\JARVIS-COMPONENT-PREVIEW".into(),
+                usb_instance: r"USB\VID_0001&PID_0002\QIYU-COMPONENT-PREVIEW".into(),
             }],
         );
         let deadline = Instant::now() + Duration::from_secs(25);
@@ -985,7 +985,7 @@ mod tests {
         let cache = component.cache_directory();
         if let Ok((path, _)) = cached(&cache, &AtomicBool::new(false)) {
             let hash = path.file_stem().unwrap().to_str().unwrap()
-                .strip_prefix("jarvis-halo-").unwrap();
+                .strip_prefix("qiyu-halo-").unwrap();
             let metadata = version_path(&cache, hash);
             // 测试退出后 Windows 任务对象负责释放子进程的文件句柄。
             for _ in 0..20 {

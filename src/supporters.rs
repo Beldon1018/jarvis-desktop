@@ -11,7 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const BASE_URL: &str = "https://updates.invalid/jarvis/supporters/v1/";
+const BASE_URL: &str = "https://updates.invalid/qiyu/supporters/v1/";
 const CHECK_AFTER: Duration = Duration::from_secs(6 * 60 * 60);
 const RETRY_AFTER: Duration = Duration::from_secs(30 * 60);
 const MANIFEST_LIMIT: usize = 4 * 1024;
@@ -86,7 +86,7 @@ impl State {
         let viewport = ctx.viewport_id();
         let ctx = ctx.clone();
         let (tx, rx) = mpsc::channel();
-        let worker = std::thread::Builder::new().name("jarvis-supporters".into()).spawn(move || {
+        let worker = std::thread::Builder::new().name("qiyu-supporters".into()).spawn(move || {
             if version.is_none() {
                 let cached = fs::File::open(cache_dir.join(CACHE_FILE)).ok()
                     .and_then(|file| bounded_read(file, CACHE_HEADER_SIZE + MANIFEST_LIMIT + RECENT_LIMIT + WALL_LIMIT))
@@ -211,7 +211,7 @@ fn bounded_read(input: impl Read, limit: usize) -> Option<Vec<u8>> {
 }
 
 fn fetch(agent: &ureq::Agent, url: &str, limit: usize) -> Option<Vec<u8>> {
-    let response = agent.get(url).set("User-Agent", concat!("Jarvis/", env!("CARGO_PKG_VERSION"))).call().ok()?;
+    let response = agent.get(url).set("User-Agent", concat!("Qiyu/", env!("CARGO_PKG_VERSION"))).call().ok()?;
     if response.status() != 200 { return None; }
     bounded_read(response.into_reader(), limit)
 }
@@ -342,7 +342,7 @@ mod tests {
     #[test]
     fn supporters_network_commits_only_a_complete_snapshot() {
         let (manifest, recent, wall) = fixture();
-        let dir = std::env::temp_dir().join(format!("jarvis-supporters-{}-{}", std::process::id(), chrono::Utc::now().timestamp_nanos_opt().unwrap()));
+        let dir = std::env::temp_dir().join(format!("qiyu-supporters-{}-{}", std::process::id(), chrono::Utc::now().timestamp_nanos_opt().unwrap()));
         let (base, server) = serve(vec![
             ("supporters.json".into(), Some(serde_json::to_vec(&manifest).unwrap())),
             (manifest.recent.clone(), Some(recent.clone())),
@@ -376,7 +376,7 @@ mod tests {
         use std::{fs::FileTimes, time::SystemTime};
 
         let (manifest, recent, wall) = fixture();
-        let dir = std::env::temp_dir().join(format!("jarvis-supporters-check-{}-{}", std::process::id(), chrono::Utc::now().timestamp_nanos_opt().unwrap()));
+        let dir = std::env::temp_dir().join(format!("qiyu-supporters-check-{}-{}", std::process::id(), chrono::Utc::now().timestamp_nanos_opt().unwrap()));
         let snapshot = manifest.snapshot(&recent, &wall).unwrap();
         assert!(check_when_due(&dir, None, false, || Ok(Some(snapshot))).0.is_some());
         let marker = dir.join(CHECK_FILE);

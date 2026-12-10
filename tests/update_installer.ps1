@@ -6,7 +6,7 @@ $testRoot = Join-Path $project ('target\update-test-' + [Guid]::NewGuid().ToStri
 New-Item -ItemType Directory -Path $testRoot | Out-Null
 $oldLocal = $env:LOCALAPPDATA
 try {
-    $env:LOCALAPPDATA = if ($EncryptedCache) { Join-Path $oldLocal ('JarvisUpdateTest-' + [Guid]::NewGuid().ToString('N')) } else { Join-Path $testRoot 'local' }
+    $env:LOCALAPPDATA = if ($EncryptedCache) { Join-Path $oldLocal ('QiyuUpdateTest-' + [Guid]::NewGuid().ToString('N')) } else { Join-Path $testRoot 'local' }
     New-Item -ItemType Directory -Path $env:LOCALAPPDATA -Force | Out-Null
     if ($EncryptedCache -and -not ((Get-Item -LiteralPath $env:LOCALAPPDATA).Attributes -band [IO.FileAttributes]::Encrypted)) { throw '测试缓存目录必须启用 EFS 加密' }
     $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
@@ -29,16 +29,16 @@ try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     foreach ($case in @('success','linked-profile','linked-install','inherited-shell','no-restart','bad-hash','bad-hash-no-restart','linked-work','wrong-version','traversal')) {
         $env:LOCALAPPDATA = if ($case -eq 'linked-profile') {$profileLink} else {$localDir}
-        $target = if ($case -eq 'linked-install') { Join-Path $installLink 'jarvis.exe' } else { Join-Path $targetDir 'jarvis.exe' }
+        $target = if ($case -eq 'linked-install') { Join-Path $installLink 'qiyu.exe' } else { Join-Path $targetDir 'qiyu.exe' }
         Remove-Item -LiteralPath (Join-Path $targetDir 'started.txt') -ErrorAction SilentlyContinue
         Set-Content -LiteralPath $target -Value 'previous-program'
         $before = (Get-FileHash -LiteralPath $target).Hash
-        $work = Join-Path $env:LOCALAPPDATA ('Jarvis\Updates\' + $case)
+        $work = Join-Path $env:LOCALAPPDATA ('Qiyu\Updates\' + $case)
         New-Item -ItemType Directory -Path $work -Force | Out-Null
         $archive = Join-Path $work 'update.zip'
         $zip = [IO.Compression.ZipFile]::Open($archive, [IO.Compression.ZipArchiveMode]::Create)
         $version = if ($case -eq 'wrong-version') {'9.8.8'} else {'9.8.7'}
-        $entry = if ($case -eq 'traversal') {'../jarvis.exe'} else {"Jarvis-v$version-windows-x64/jarvis.exe"}
+        $entry = if ($case -eq 'traversal') {'../qiyu.exe'} else {"Qiyu-v$version-windows-x64/qiyu.exe"}
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $fixture, $entry) | Out-Null
         $zip.Dispose()
         Set-Content -LiteralPath (Join-Path $work 'version.txt') -Value $version

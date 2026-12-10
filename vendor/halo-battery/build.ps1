@@ -32,10 +32,10 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
 $upstream = Join-Path $PSScriptRoot 'upstream'
 $worker = Join-Path $PSScriptRoot 'worker.py'
-& $python -I -m PyInstaller --noconfirm --clean --onefile --console --noupx --name jarvis-halo `
+& $python -I -m PyInstaller --noconfirm --clean --onefile --console --noupx --name qiyu-halo `
     --paths $upstream --distpath $dist --workpath (Join-Path $OutputDirectory 'temp') `
     --specpath (Join-Path $OutputDirectory 'spec') --add-data "$licenses;licenses" `
     --exclude-module tkinter --exclude-module serial --exclude-module usb --exclude-module libusb_package $worker
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-Get-Item -LiteralPath (Join-Path $dist 'jarvis-halo.exe')
+Get-Item -LiteralPath (Join-Path $dist 'qiyu-halo.exe')

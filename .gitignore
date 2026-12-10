@@ -1,8 +1,8 @@
 /target/
 /prebuilt/
 /daozai.exe
-/jarvis.exe
-/Jarvis/
+/qiyu.exe
+/Qiyu/
 /Daozai/
 /dist/
 /design/
@@ -19,3 +19,5 @@ Thumbs.db
 /编译并测试-Claude.cmd
 /编译测试版-Claude.cmd
 /archive/
+/work/
+/outputs/

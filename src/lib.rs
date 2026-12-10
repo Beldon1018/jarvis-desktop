@@ -1,4 +1,4 @@
-//! 贾维斯：Windows / macOS 桌面「灵动岛」。
+//! 栖屿：Windows / macOS 桌面「灵动岛」。
 //!
 //! - `app` / `pages`：与平台无关的界面与动效（外壳与录制器共用）
 //! - `anim` / `paint` / `shape` / `theme`：弹簧、矢量绘制、面板轮廓、配色字体
@@ -10,7 +10,7 @@
 pub mod sdk_spike;
 pub mod display_layout;
 pub mod diagnostics_tool;
-pub use jarvis_ui::rtl_text;
+pub use qiyu_ui::rtl_text;
 mod mail_privacy;
 #[cfg(windows)]
 mod plugin_notice;
@@ -20,10 +20,10 @@ mod plugin_notice_settings;
 mod plugin_notice_ui;
 #[cfg(all(windows, feature = "sdk-js"))]
 mod codex_live_ui;
-pub use jarvis_core::time as poll_clock;
+pub use qiyu_core::time as poll_clock;
 pub mod resources;
-pub use jarvis_ui::anim;
-pub use jarvis_ui::oled_shift;
+pub use qiyu_ui::anim;
+pub use qiyu_ui::oled_shift;
 pub mod app;
 pub mod messenger;
 pub mod child_process;
@@ -35,7 +35,7 @@ mod calendar_ui;
 mod local_calendar;
 mod lunar_calendar;
 mod calendar_editor;
-pub use jarvis_ui::glass;
+pub use qiyu_ui::glass;
 pub mod skin_paint;
 pub mod icons;
 pub mod input;
@@ -47,10 +47,13 @@ pub mod mail_format;
 mod mail_reader;
 pub mod mail_manage;
 mod mail_manage_ui;
-pub use jarvis_features::clipboard;
+pub use qiyu_features::clipboard;
 pub mod side_dock;
 mod task_picker;
 pub mod model;
+pub mod profile;
+#[cfg(any(windows, target_os="macos"))]
+mod credential_store;
 pub mod locale;
 pub(crate) mod notification_hub;
 pub(crate) mod platform;
@@ -88,19 +91,19 @@ mod resident_date;
 mod avoidance;
 mod focus_bar;
 #[cfg(windows)]
-pub use jarvis_windows::backdrop;
+pub use qiyu_windows::backdrop;
 #[cfg(windows)]
-pub use jarvis_windows::composition;
+pub use qiyu_windows::composition;
 #[cfg(windows)]
-pub use jarvis_windows::layered;
+pub use qiyu_windows::layered;
 #[cfg(windows)]
 pub mod system;
 pub mod paint;
-pub use jarvis_ui::shape;
+pub use qiyu_ui::shape;
 mod fluid;
 pub mod smtc;
 pub mod music_volume;
-pub use jarvis_ui::theme;
+pub use qiyu_ui::theme;
 pub mod settings_theme;
 mod updates;
 mod supporters;
@@ -117,5 +120,5 @@ pub mod tray;
 #[cfg(test)]
 mod ui_tests;
 #[cfg(test)]
-#[path = "bin/jarvis-record/raster.rs"]
+#[path = "bin/qiyu-record/raster.rs"]
 mod preview_raster;

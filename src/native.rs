@@ -14,11 +14,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use crate::poll_clock::PollClock;
-use jarvis_windows::window_bounds::{preserve_overlap, PixelRect, WindowBounds};
-use jarvis_windows::hit_map::{hit, inside_hit};
-use jarvis_windows::pointer::{collapsed_pill_edge, watch_drag, DragCapture, PointerWake};
-use jarvis_windows::window_shell::{apply_style, enable_alpha_composition, surface_needs_outline_clip};
-use jarvis_windows::window_region::{apply_outline_with_feather, glass_key, glass_region};
+use qiyu_windows::window_bounds::{preserve_overlap, PixelRect, WindowBounds};
+use qiyu_windows::hit_map::{hit, inside_hit};
+use qiyu_windows::pointer::{collapsed_pill_edge, watch_drag, DragCapture, PointerWake};
+use qiyu_windows::window_shell::{apply_style, enable_alpha_composition, surface_needs_outline_clip};
+use qiyu_windows::window_region::{apply_outline_with_feather, glass_key, glass_region};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{CombineRgn, CreateRectRgn, DeleteObject, SetWindowRgn};
 use windows::Win32::System::Threading::GetCurrentProcessId;
@@ -38,7 +38,7 @@ fn win_rect(rect: PixelRect) -> RECT {
 #[path = "native_capture.rs"]
 mod capture;
 
-const SUBCLASS_ID: usize = 0x4E55_5341; // "JARVIS"
+const SUBCLASS_ID: usize = 0x4E55_5341; // "QIYU"
 #[allow(dead_code)]
 const WS_EX_NOREDIRECTIONBITMAP: isize = 0x0020_0000;
 
@@ -248,7 +248,7 @@ unsafe extern "system" fn on_foreground(
 }
 
 unsafe fn top_bar_above(hwnd:HWND,bounds:crate::display_layout::Bounds,target:Option<RECT>)->bool {
-    jarvis_windows::window_shell::top_bar_above(
+    qiyu_windows::window_shell::top_bar_above(
         hwnd,
         PixelRect { left: bounds.left, top: bounds.top, right: bounds.right, bottom: bounds.bottom },
         target,
@@ -269,12 +269,12 @@ enum Layering {
 
 /// 本机验证分层显示的开关：None 不启用；Some(false) 按需要分层的显卡处理；Some(true) 另外假装读回的画面没有透明通道。
 fn layering_disabled()->bool {
-    std::env::var("JARVIS_LAYERED").is_ok_and(|value|value.trim()=="0")
+    std::env::var("QIYU_LAYERED").is_ok_and(|value|value.trim()=="0")
 }
 
 fn outline_test()->Option<bool> {
     static VALUE:std::sync::OnceLock<Option<bool>>=std::sync::OnceLock::new();
-    *VALUE.get_or_init(||match std::env::var("JARVIS_OUTLINE_TEST").ok()?.trim().to_ascii_lowercase().as_str() {
+    *VALUE.get_or_init(||match std::env::var("QIYU_OUTLINE_TEST").ok()?.trim().to_ascii_lowercase().as_str() {
         "alpha"=>Some(false),
         "opaque"=>Some(true),
         _=>None,
@@ -334,7 +334,7 @@ struct ShapeAlpha {
 }
 
 impl ShapeAlpha {
-    fn set_shapes(&mut self, shapes: &[jarvis_ui::glass_shape::GlassShape], ppp: f32) {
+    fn set_shapes(&mut self, shapes: &[qiyu_ui::glass_shape::GlassShape], ppp: f32) {
         let key = glass_key(shapes, ppp);
         if key == self.key { return; }
         self.polygons = shapes.iter().map(|shape| shape.outline().iter().map(|p| (p.x * ppp, p.y * ppp)).collect()).collect();
@@ -394,13 +394,13 @@ impl Window {
     fn capture_targets(&self) -> capture::Targets {
         use capture::Target;
         [
-            Some(Target { hwnd: self.hwnd, name: "贾维斯主窗口" }),
+            Some(Target { hwnd: self.hwnd, name: "栖屿主窗口" }),
             match &self.layering {
-                Layering::Active(layered) => Some(Target { hwnd: layered.display(), name: "贾维斯分层显示窗口" }),
+                Layering::Active(layered) => Some(Target { hwnd: layered.display(), name: "栖屿分层显示窗口" }),
                 _ => None,
             },
-            self.crop.bridge.as_ref().map(|layer| Target { hwnd: layer.display(), name: "贾维斯裁剪过渡窗口" }),
-            self.backdrop.as_ref().map(|backdrop| Target { hwnd: backdrop.hwnd(), name: "贾维斯毛玻璃底板" }),
+            self.crop.bridge.as_ref().map(|layer| Target { hwnd: layer.display(), name: "栖屿裁剪过渡窗口" }),
+            self.backdrop.as_ref().map(|backdrop| Target { hwnd: backdrop.hwnd(), name: "栖屿毛玻璃底板" }),
         ]
     }
 
@@ -457,7 +457,7 @@ impl Window {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Option<Self> {
         let RawWindowHandle::Win32(handle) = cc.window_handle().ok()?.as_raw() else { return None };
         let hwnd = HWND(handle.hwnd.get() as *mut _);
-        jarvis_windows::hit_map::clear_round_hit();
+        qiyu_windows::hit_map::clear_round_hit();
         #[cfg(feature = "sdk-material")]
         let direct_composition=eframe::egui_wgpu::winit::direct_composition_active(handle.hwnd.get());
         #[cfg(not(feature = "sdk-material"))]
@@ -484,13 +484,13 @@ impl Window {
             use eframe::glow::HasContext;
             unsafe{(gl.get_parameter_string(eframe::glow::VENDOR),gl.get_parameter_string(eframe::glow::RENDERER))}
         }).unwrap_or_default();
-        // 本机验证用：JARVIS_OUTLINE_TEST=alpha 按 AMD 等路径处理；=opaque 再假装读回的画面没有透明通道。
+        // 本机验证用：QIYU_OUTLINE_TEST=alpha 按 AMD 等路径处理；=opaque 再假装读回的画面没有透明通道。
         let opaque_surface=!direct_composition && (surface_needs_outline_clip(backend,&vendor,&renderer) || outline_test().is_some());
         if opaque_surface{glass_diagnostic(&format!("渲染兼容：{vendor} {renderer} {backend:?}，不直接信任系统透明合成，首帧前先按轮廓裁剪"));}
         // 收紧外框只走 OpenGL 前缓冲读回；GPU 材质的透明交换链不收紧。
         let crop=Crop{supported:cc.gl.is_some() && !opaque_surface && !direct_composition,gl:cc.gl.clone(),..Default::default()};
         watch_drag(hwnd,cc.egui_ctx.clone(),Arc::clone(&crop.drag_wake));
-        // 排障用：JARVIS_LAYERED=0 不读回画面，直接走轮廓裁剪，用来区分内存问题出在读回还是图形后端本身。
+        // 排障用：QIYU_LAYERED=0 不读回画面，直接走轮廓裁剪，用来区分内存问题出在读回还是图形后端本身。
         let layering=if direct_composition || layering_disabled() {Layering::Unavailable}
             else if backend==Some(eframe::wgpu::Backend::Dx12) {Layering::Starting(None)} else {Layering::Pending};
         if opaque_surface && layering_disabled() {glass_diagnostic("渲染兼容：排障开关已关闭分层窗口，按轮廓裁剪显示");}
@@ -596,7 +596,7 @@ impl Window {
     }
 
     fn cover_previous_frame(&mut self, current:RECT, timings:&mut WindowUpdateTimings)->bool {
-        use jarvis_windows::crop_front_buffer::{mask_outside_rect, read_front};
+        use qiyu_windows::crop_front_buffer::{mask_outside_rect, read_front};
         let (w,h)=(current.right-current.left,current.bottom-current.top);
         if !self.crop.front_ready || self.crop.bridge_visible {
             return false;
@@ -613,7 +613,7 @@ impl Window {
         }
         if self.crop.bridge.is_none() {
             if let Ok(layered) = crate::layered::Layered::new() {
-                self.apply_capture_to_new_window(layered.display(), "贾维斯裁剪过渡窗口");
+                self.apply_capture_to_new_window(layered.display(), "栖屿裁剪过渡窗口");
                 self.crop.bridge = Some(layered);
             }
         }
@@ -771,7 +771,7 @@ impl Window {
             if real && !rgba.chunks_exact(4).any(|pixel|pixel[3]!=0) {return None;}
             match crate::layered::Layered::new() {
                 Ok(mut layered)=>{
-                    let target = capture::Target { hwnd: layered.display(), name: "贾维斯分层显示窗口" };
+                    let target = capture::Target { hwnd: layered.display(), name: "栖屿分层显示窗口" };
                     self.apply_capture_to_new_window(target.hwnd, target.name);
                     let targets = self.capture_targets();
                     let hwnd = self.hwnd;
@@ -804,7 +804,7 @@ impl Window {
         let Layering::Active(layered)=&mut self.layering else {return Some(false)};
         let frame=if real {rgba} else {self.outline.apply(size,rgba)};
         match self.capture_exclusion.render(targets, None, || layered.present_readback(hwnd, size, frame, region)) {
-            // 切到分层窗口后，下一次 update 换回矩形区域（贾维斯窗口本身已几乎不可见，只负责命中）。
+            // 切到分层窗口后，下一次 update 换回矩形区域（栖屿窗口本身已几乎不可见，只负责命中）。
             Ok(result)=>{
                 if result.is_some() && self.outline.active == real {
                     self.outline.active = !real;
@@ -858,12 +858,12 @@ impl Window {
         hit_rect: (f32, f32, f32, f32),
         notice_hit: Option<(f32,f32,f32,f32)>,
         file_drop_zone: Option<(f32,f32,f32,f32)>,
-        glass: Option<&[jarvis_ui::glass_shape::GlassShape]>,
+        glass: Option<&[qiyu_ui::glass_shape::GlassShape]>,
         blur: bool,
         ppp: f32,
         editing: bool,
         expanded: bool,
-        resident_clip: Option<&[jarvis_ui::glass_shape::GlassShape]>,
+        resident_clip: Option<&[qiyu_ui::glass_shape::GlassShape]>,
     ) -> (Option<Duration>, WindowUpdateTimings) {
         let mut timings=WindowUpdateTimings::default();
         let mut stage_start=Instant::now();
@@ -943,14 +943,14 @@ impl Window {
             px(hit_rect.0 + hit_rect.2),
             px(hit_rect.1 + hit_rect.3),
         );
-        let round_radius=jarvis_windows::hit_map::current_round_hit_radius();
+        let round_radius=qiyu_windows::hit_map::current_round_hit_radius();
         if round_radius>0.0 {
             let h=local(h);
-            jarvis_windows::hit_map::set_round_hit(Some(jarvis_windows::hit_map::RoundedHit{
+            qiyu_windows::hit_map::set_round_hit(Some(qiyu_windows::hit_map::RoundedHit{
                 left:h.0,top:h.1,right:h.2,bottom:h.3,radius:px(round_radius),
             }));
         } else {
-            jarvis_windows::hit_map::set_round_hit(None);
+            qiyu_windows::hit_map::set_round_hit(None);
         }
         let mut hits=Vec::new();
         if round_radius<=0.0 {
@@ -964,7 +964,7 @@ impl Window {
         let resident_key=resident_clip.filter(|_|!capture && !hold_startup && r.0<r.2 && r.1<r.3)
             .map(|shapes|glass_key(shapes,ppp));
         timings.hit=stage_elapsed();
-        // 分层窗口显示的是带真实透明通道的画面时，系统模糊同样能透出来（模糊底板紧贴在贾维斯窗口下方，
+        // 分层窗口显示的是带真实透明通道的画面时，系统模糊同样能透出来（模糊底板紧贴在栖屿窗口下方，
         // 分层显示窗口在上方）；只有轮廓裁剪或按轮廓补 alpha（内部不透明）时才关掉模糊。
         let layered_alpha=matches!(self.layering,Layering::Active(_)) && !self.outline.active;
         match glass.filter(|g|blur && !passive && !g.is_empty() && !self.blur_unavailable && self.crop.applied.is_none() && (!self.opaque_surface || layered_alpha) && compositor_blur_allowed()) {
@@ -972,7 +972,7 @@ impl Window {
                 if self.backdrop.is_none() {
                     match crate::composition::Backdrop::new() {
                         Ok(backdrop) => {
-                            self.apply_capture_to_new_window(backdrop.hwnd(), "贾维斯毛玻璃底板");
+                            self.apply_capture_to_new_window(backdrop.hwnd(), "栖屿毛玻璃底板");
                             glass_diagnostic("合成引擎模糊底板已创建");
                             self.backdrop = Some(backdrop);
                         }
@@ -985,7 +985,7 @@ impl Window {
                 let targets = self.capture_targets();
                 let hwnd = self.hwnd;
                 if let Some(backdrop) = &mut self.backdrop {
-                    let pieces = jarvis_ui::glass_shape::blur_pieces(shapes, ppp);
+                    let pieces = qiyu_ui::glass_shape::blur_pieces(shapes, ppp);
                     match self.capture_exclusion.render(targets, None, || backdrop.show(hwnd, &pieces, resident_key.as_deref())) {
                         Ok(()) => self.blur = true,
                         Err(error) => {
@@ -1007,7 +1007,7 @@ impl Window {
         if self.opaque_surface {
             if let Some(shapes)=glass.filter(|g|!g.is_empty()) {self.outline.set_shapes(shapes,ppp);}
             self.outline.resident_pill = match resident_clip.and_then(|shapes| shapes.first()) {
-                Some(jarvis_ui::glass_shape::GlassShape::Round(rect, _)) => Some(*rect * ppp),
+                Some(qiyu_ui::glass_shape::GlassShape::Round(rect, _)) => Some(*rect * ppp),
                 _ => None,
             };
         }
@@ -1102,7 +1102,7 @@ mod tests {
                 assert!(!wake.pill_edge_contains(POINT{y:canvas.top+past_edge,..point}));
                 let disabled=PointerWake{pill_edge:None,..wake};
                 assert!(!disabled.pill_edge_contains(point));
-                let key=glass_key(&[jarvis_ui::glass_shape::GlassShape::Round(body,15.0)],ppp);
+                let key=glass_key(&[qiyu_ui::glass_shape::GlassShape::Round(body,15.0)],ppp);
                 unsafe {
                     let native_outline=glass_region(&key).unwrap();
                     let inside=PtInRegion(native_outline,px(300.0),edge).as_bool();
@@ -1155,7 +1155,7 @@ mod tests {
             let saved=hit().lock().unwrap_or_else(|e|e.into_inner()).clone();
             {
                 let mut native=Window{hwnd,capture_exclusion:Default::default(),crop:Crop::default(),layering:Layering::Pending,region:(0,0,0,0),expanded:false,hook:HWINEVENTHOOK::default(),page_wheel_hook:None,browser_state:(None,PollClock::now()),drag_capture:DragCapture::default(),glass:None,backdrop:None,blur:false,blur_unavailable,opaque_surface:surface_needs_outline_clip(backend,vendor,renderer),outline:ShapeAlpha::default()};
-                let shapes=[jarvis_ui::glass_shape::GlassShape::Round(eframe::egui::Rect::from_min_max(eframe::egui::pos2(80.0,60.0),eframe::egui::pos2(320.0,160.0)),25.0)];
+                let shapes=[qiyu_ui::glass_shape::GlassShape::Round(eframe::egui::Rect::from_min_max(eframe::egui::pos2(80.0,60.0),eframe::egui::pos2(320.0,160.0)),25.0)];
                 native.update((0.0,0.0,400.0,200.0),(80.0,60.0,240.0,100.0),None,None,Some(&shapes),true,ppp,false,false,None);
                 let region=CreateRectRgn(0,0,0,0);
                 GetWindowRgn(hwnd,region);
@@ -1178,7 +1178,7 @@ mod tests {
     /// 现在要切到分层窗口，并按岛体轮廓补出带过渡的边缘 alpha。
     #[test]
     fn opaque_readback_uses_outline_alpha_instead_of_jagged_clip(){
-        use jarvis_ui::glass_shape::GlassShape;
+        use qiyu_ui::glass_shape::GlassShape;
         use eframe::egui::{pos2,Rect};
         use windows::Win32::Graphics::Gdi::{CreateRectRgn,DeleteObject,GetWindowRgn,PtInRegion};
         unsafe {
@@ -1204,7 +1204,7 @@ mod tests {
                 let soft=(0..h).flat_map(|y|(0..w).map(move|x|(x,y))).filter(|&(x,y)|(1..255).contains(&alpha(x,y))).count();
                 assert!(soft>=80,"圆角和肩部要有抗锯齿过渡像素，实际 {soft}");
                 assert!(frame.chunks_exact(4).all(|p|p[0]<=p[3]&&p[1]<=p[3]&&p[2]<=p[3]),"必须是合法的预乘颜色");
-                // 切到分层窗口后不再用轮廓裁剪贾维斯窗口本身。
+                // 切到分层窗口后不再用轮廓裁剪栖屿窗口本身。
                 native.update((0.0,0.0,w as f32,h as f32),(80.0,0.0,240.0,60.0),None,None,Some(&shapes),true,1.0,false,false,None);
                 let region=CreateRectRgn(0,0,0,0);
                 if GetWindowRgn(hwnd,region).0!=0 {assert!(PtInRegion(region,10,150).as_bool(),"分层显示后窗口区域应回到矩形");}
@@ -1218,7 +1218,7 @@ mod tests {
 
     #[test]
     fn frame_control_dx12_startup_hands_off_only_a_valid_visible_frame() {
-        use jarvis_ui::glass_shape::GlassShape;
+        use qiyu_ui::glass_shape::GlassShape;
         use eframe::egui::{pos2,Rect};
         use windows::Win32::Graphics::Gdi::{GetWindowRgnBox,NULLREGION};
         unsafe {
@@ -1304,7 +1304,7 @@ mod tests {
 
     #[test]
     fn glass_region_follows_the_island_outline_instead_of_its_bounding_box(){
-        use jarvis_ui::glass_shape::GlassShape;
+        use qiyu_ui::glass_shape::GlassShape;
         use eframe::egui::{pos2,Rect};
         use windows::Win32::Graphics::Gdi::PtInRegion;
         let outline=crate::shape::outline(Rect::from_min_max(pos2(100.0,0.0),pos2(300.0,60.0)),5.0,8.0,20.0);
@@ -1330,7 +1330,7 @@ mod tests {
             let hwnd=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE,windows::core::w!("STATIC"),windows::core::w!(""),WS_POPUP,-10000,-10000,1000,200,None,None,None,None).unwrap();
             let mut native=Window{hwnd,capture_exclusion:Default::default(),crop:Crop::default(),layering:Layering::Pending,region:(0,0,0,0),expanded:false,hook:HWINEVENTHOOK::default(),page_wheel_hook:None,browser_state:(None,PollClock::now()),drag_capture:DragCapture::default(),glass:None,backdrop:None,blur:false,blur_unavailable:true,opaque_surface:false,outline:ShapeAlpha::default()};
             use eframe::egui::{pos2,vec2,Rect};
-            use jarvis_ui::glass_shape::GlassShape;
+            use qiyu_ui::glass_shape::GlassShape;
             for width in [180.0,500.0] {
                 let bar=(64.0,7.0,width,30.0);
                 let rect=Rect::from_min_size(pos2(bar.0,bar.1),vec2(bar.2,bar.3));

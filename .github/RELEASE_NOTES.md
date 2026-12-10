@@ -1,29 +1,18 @@
-# Jarvis Release
+## 本次更新
 
-This release contains the Windows and macOS desktop builds produced by GitHub Actions.
+- 版本推进到 **v0.1.3**，保留栖屿（Qiyu）品牌、三款内置吉祥物和 Windows 安装器品牌迁移逻辑。
+- 继续保留 macOS Notification Center 微信、QQ、企业微信通知读取；未读图标会保持到点击消息或切换到对应应用。
+- 保留 macOS 岛体 120% 高分辨率缩放、透明区域点击穿透修复，以及本地 HTTP 应用桥接清理。
+- 本次为维护性版本发布，重点验证 GitHub Actions 的 macOS Universal DMG 与 Windows x64 安装包链路。
 
-## v0.1.2 highlights
+## 下载与升级
 
-- Read real WeChat, QQ, and WeCom notifications from macOS Notification Center.
-- Keep chat unread icons visible until the message is opened or dismissed.
-- Clear WeChat unread indicators after clicking the island or switching to WeChat.
-- Scale the macOS island at the configured size with sharp Retina text and icons; default size is now 120%.
-- Fix click-through for transparent space around the island.
-- Remove the unused local HTTP application bridge and clean up its legacy files.
+| 平台 | 文件 |
+| --- | --- |
+| Windows 10 / 11 x64 | `Qiyu-Setup-v0.1.3-x64.exe`（安装或升级） |
+| Windows x64 便携版 | `Qiyu-v0.1.3-windows-x64.zip` |
+| macOS · Intel / Apple Silicon | `Qiyu.dmg`（Universal） |
 
-## Assets
+Windows 用户不用先卸载：如果原版正在运行，请从托盘退出它，再打开「栖屿」。macOS 更换应用包后，可能需要重新授权辅助功能或自动化。
 
-- `Jarvis.dmg` — macOS Universal build for Intel and Apple Silicon
-- `Jarvis-Setup-*-x64.exe` — Windows installer
-- `Jarvis-*-windows-x64.zip` — Windows portable build
-- `SHA256SUMS*.txt` — release checksums
-
-## Build and trust notes
-
-- The macOS app currently uses ad-hoc signing. It is not yet signed with an Apple Developer ID or notarized.
-- The Windows binaries are currently unsigned and may show a SmartScreen warning.
-- See `JARVIS-V2-REBUILD-PLAN.md` for the independent Jarvis Deck v2 rebuild plan.
-
-## Source and license
-
-This project is released under the MIT License. Third-party notices and historical attribution remain in the repository.
+附件 `SHA256SUMS.txt` 包含三个安装产物的 SHA-256。Windows 程序未做代码签名；macOS 应用为 ad-hoc 签名，未做 Apple 公证。

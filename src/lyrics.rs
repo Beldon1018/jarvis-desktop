@@ -239,7 +239,7 @@ mod lrc_offset_regression {
 
     #[test]
     fn cache_roundtrips_without_reapplying_offset_or_losing_minute_boundary() {
-        let fixture = std::env::temp_dir().join(format!("jarvis-lyrics-offset-{}", std::process::id()));
+        let fixture = std::env::temp_dir().join(format!("qiyu-lyrics-offset-{}", std::process::id()));
         let path = fixture.join("calibrated.lrc");
         let lyrics = parse_lrc("[offset:350]\n[00:10.00]calibrated\n[01:00.3499]boundary");
         write_cache(&path, &lyrics);
@@ -508,7 +508,7 @@ fn read_cache(path:&std::path::Path)->Option<Lyrics> {
     let mut raw=String::new();
     file.take(TIMED_CACHE_LIMIT as u64+1).read_to_string(&mut raw).ok()?;
     if raw.len()>TIMED_CACHE_LIMIT {return None;}
-    let lyrics=if let Some(json)=raw.strip_prefix("JARVIS_TIMED_LYRICS_1\n") {
+    let lyrics=if let Some(json)=raw.strip_prefix("QIYU_TIMED_LYRICS_1\n").or_else(||raw.strip_prefix("JARVIS_TIMED_LYRICS_1\n")) {
         let lines:Vec<LyricsLine>=serde_json::from_str(json).ok()?;
         if lines.len()>MAX_LINES || lines.iter().any(|l|!l.t.is_finite() || !(0.0..=86400.0).contains(&l.t)
             || l.text.len()>MAX_LINE_TEXT || !valid_spans(&l.text,&l.spans)
@@ -523,7 +523,7 @@ fn write_cache(path:&std::path::Path,lyrics:&Lyrics) {
     if let Some(parent)=path.parent(){if std::fs::create_dir_all(parent).is_err(){return;}}
     if lyrics.lines.iter().any(|line|!line.spans.is_empty()) {
         if let Ok(json)=serde_json::to_string(&lyrics.lines) {
-            let timed=format!("JARVIS_TIMED_LYRICS_1\n{json}");
+            let timed=format!("QIYU_TIMED_LYRICS_1\n{json}");
             if timed.len()<=TIMED_CACHE_LIMIT {
                 let _=crate::model::atomic_write(path,timed.as_bytes());
                 return;
@@ -798,7 +798,7 @@ fn request_json(url:&str,referer:&str)->Result<serde_json::Value,FetchError> {
 
 fn request_json_with_retry(url:&str,referer:&str,retry:bool)->Result<serde_json::Value,FetchError> {
     let request=ureq::get(url)
-        .set("User-Agent",concat!("Jarvis/",env!("CARGO_PKG_VERSION")," (Windows)"))
+        .set("User-Agent",concat!("Qiyu/",env!("CARGO_PKG_VERSION")," (Windows)"))
         .set("Referer",referer)
         .set("Accept","application/json")
         .timeout(std::time::Duration::from_secs(5));
@@ -905,7 +905,7 @@ mod tests {
         let oversized="x".repeat(2*1024*1024+1);
         let (base,worker)=serve(vec![("200 OK",oversized)]);
         assert!(matches!(request_json(&base,&base),Err(FetchError::InvalidResponse(_))));worker.join().unwrap();
-        let path=std::env::temp_dir().join(format!("jarvis-large-lyrics-{}.lrc",std::process::id()));
+        let path=std::env::temp_dir().join(format!("qiyu-large-lyrics-{}.lrc",std::process::id()));
         std::fs::write(&path,format!("[00:01]{}","x".repeat(MAX_TEXT))).unwrap();
         assert!(read_cache(&path).is_none());std::fs::remove_file(path).unwrap();
         assert!(from_plain(&"x\n".repeat(MAX_LINES+1)).lines.is_empty());
@@ -1116,7 +1116,7 @@ mod tests {
         ]);
         assert!(parse_lrc("[00:01.00]plain").lines[0].spans.is_empty());
         assert!(parse_krc("[1000,1500]<1200,999,0>late").lines[0].spans.is_empty());
-        let p=std::env::temp_dir().join(format!("jarvis-timed-cache-{}.lrc",std::process::id()));
+        let p=std::env::temp_dir().join(format!("qiyu-timed-cache-{}.lrc",std::process::id()));
         write_cache(&p,&l);
         let restored=read_cache(&p).unwrap();
         let _=std::fs::remove_file(p);
@@ -1231,7 +1231,7 @@ mod tests {
 
     #[test]
     fn cached_lyrics_preserve_timing_and_invalid_caches_are_ignored() {
-        let path=std::env::temp_dir().join(format!("jarvis-lrc-cache-{}-{:?}.lrc",std::process::id(),std::thread::current().id()));
+        let path=std::env::temp_dir().join(format!("qiyu-lrc-cache-{}-{:?}.lrc",std::process::id(),std::thread::current().id()));
         let expected=parse_lrc("[00:01.234]first\n[00:12.567]second\n[01:03.891]third");
         write_cache(&path,&expected);
         let cached=read_cache(&path).unwrap();
@@ -1416,7 +1416,7 @@ mod tests {
 
     #[test]
     fn confirmed_missing_lyrics_are_remembered_for_a_week_but_failures_are_not(){
-        let path=std::env::temp_dir().join(format!("jarvis-negative-{}-{:?}.lrc",std::process::id(),std::thread::current().id()));
+        let path=std::env::temp_dir().join(format!("qiyu-negative-{}-{:?}.lrc",std::process::id(),std::thread::current().id()));
         let _=std::fs::remove_file(negative_path(&path));
         assert!(read_negative(&path).is_none());
         write_negative(&path,None);
@@ -1441,7 +1441,7 @@ mod tests {
 
     #[test]
     fn manual_retry_skips_remembered_missing_lyrics_only_during_that_query(){
-        let path=std::env::temp_dir().join(format!("jarvis-manual-{}-{:?}.lrc",std::process::id(),std::thread::current().id()));
+        let path=std::env::temp_dir().join(format!("qiyu-manual-{}-{:?}.lrc",std::process::id(),std::thread::current().id()));
         write_negative(&path,None);
         assert!(read_negative(&path).is_some());
         {
@@ -1508,7 +1508,7 @@ mod tests {
         assert_eq!(result.unwrap().lines[0].text,"혹시 이런 나 땜에 힘들었니");first.join().unwrap();second.join().unwrap();
         assert!(take_trace()[0].ends_with("(罗马音)"),"诊断日志标明罗马音");
         // 已缓存的罗马音版本会被忽略。
-        let path=std::env::temp_dir().join(format!("jarvis-roman-{}.lrc",std::process::id()));
+        let path=std::env::temp_dir().join(format!("qiyu-roman-{}.lrc",std::process::id()));
         write_cache(&path,&parse_lrc("[00:01.00]Hoksi ireon na ttaeme himdeureonni\n[00:04.00]Amu daedap eomneun neo\n[00:07.00]Babocheoreom wae neoreul jiuji mothae"));
         assert!(read_cache(&path).filter(|lyrics|!romanized(title,lyrics)).is_none());std::fs::remove_file(path).unwrap();
     }
